@@ -25,6 +25,8 @@
   let uploadedAudioUrl = null;
   let wheelSegmentsLocal = null;
   let lastWheelFxResult = null;
+  let editingQuestionId = null;
+  let timeLimitInit = false;
 
   socket.on('connect', () => {
     socket.emit('hello', { role: 'admin' });
@@ -98,6 +100,42 @@
     }
   });
 
+  function resetQuestionForm() {
+    editingQuestionId = null;
+    $('q-text').value = '';
+    $('q-answer').value = '';
+    $('q-points').value = 10;
+    $('q-type').value = 'classic';
+    $('q-type').dispatchEvent(new Event('change'));
+    $('q-image-file').value = '';
+    $('q-audio-file').value = '';
+    $('q-image-preview').innerHTML = '';
+    $('q-audio-preview').innerHTML = '';
+    uploadedImageUrl = null;
+    uploadedAudioUrl = null;
+    $('add-question-btn').textContent = 'Aggiungi alla banca domande';
+    $('cancel-edit-btn').style.display = 'none';
+  }
+
+  function startEditQuestion(q) {
+    editingQuestionId = q.id;
+    $('q-type').value = q.type;
+    $('q-type').dispatchEvent(new Event('change'));
+    $('q-text').value = q.text;
+    $('q-answer').value = q.answer;
+    $('q-points').value = q.points;
+    uploadedImageUrl = q.imageAssetUrl || null;
+    uploadedAudioUrl = q.audioAssetUrl || null;
+    $('q-image-preview').innerHTML = uploadedImageUrl ? `<img src="${uploadedImageUrl}">` : '';
+    $('q-audio-preview').innerHTML = uploadedAudioUrl ? `<audio controls src="${uploadedAudioUrl}" style="height:34px;"></audio>` : '';
+    $('add-question-btn').textContent = '💾 Salva modifiche';
+    $('cancel-edit-btn').style.display = '';
+    goTab('questions');
+    $('q-text').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  $('cancel-edit-btn').addEventListener('click', resetQuestionForm);
+
   $('add-question-btn').addEventListener('click', () => {
     const type = $('q-type').value;
     const text = $('q-text').value.trim();
@@ -107,21 +145,51 @@
     if (type === 'image' && !uploadedImageUrl) return alert('Carica un\'immagine.');
     if (type === 'song' && !uploadedAudioUrl) return alert('Carica un file audio.');
 
-    socket.emit('admin:question:add', {
+    const payload = {
       type, text, answer, points,
       imageAssetUrl: type === 'image' ? uploadedImageUrl : null,
       audioAssetUrl: type === 'song' ? uploadedAudioUrl : null
-    });
+    };
 
-    $('q-text').value = '';
-    $('q-answer').value = '';
-    $('q-points').value = 10;
-    $('q-image-file').value = '';
-    $('q-audio-file').value = '';
-    $('q-image-preview').innerHTML = '';
-    $('q-audio-preview').innerHTML = '';
-    uploadedImageUrl = null;
-    uploadedAudioUrl = null;
+    if (editingQuestionId) {
+      socket.emit('admin:question:update', { id: editingQuestionId, ...payload });
+    } else {
+      socket.emit('admin:question:add', payload);
+    }
+
+    resetQuestionForm();
+  });
+
+  // ---------- Export / import question bank ----------
+  $('export-questions-btn').addEventListener('click', () => {
+    if (!adm || !adm.questions.length) return alert('Nessuna domanda da esportare.');
+    const blob = new Blob([JSON.stringify(adm.questions, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'domande-quiz-capodanno.json';
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+
+  $('import-questions-btn').addEventListener('click', () => $('import-questions-file').click());
+  $('import-questions-file').addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(reader.result);
+        const questions = Array.isArray(parsed) ? parsed : parsed.questions;
+        if (!Array.isArray(questions)) throw new Error('Formato non valido');
+        socket.emit('admin:question:bulkAdd', { questions });
+        alert(`Importate ${questions.length} domande.`);
+      } catch (err) {
+        alert('File JSON non valido: ' + err.message);
+      }
+      $('import-questions-file').value = '';
+    };
+    reader.readAsText(file);
   });
 
   function renderQuestionBank() {
@@ -138,11 +206,16 @@
             <div class="muted" style="font-size:0.85rem;">Risposta: ${escapeHtml(q.answer)} · ${q.points} pt</div>
           </div>
           <button class="btn" data-select="${q.id}">Carica ▶️</button>
+          <button class="icon-btn" data-edit="${q.id}" title="Modifica">✎</button>
           <button class="icon-btn" data-delete="${q.id}" title="Elimina">✕</button>
         </div>`).join('');
       list.querySelectorAll('[data-select]').forEach(b => b.addEventListener('click', () => {
         socket.emit('admin:question:select', { id: b.dataset.select });
         goTab('control');
+      }));
+      list.querySelectorAll('[data-edit]').forEach(b => b.addEventListener('click', () => {
+        const q = adm.questions.find(qq => qq.id === b.dataset.edit);
+        if (q) startEditQuestion(q);
       }));
       list.querySelectorAll('[data-delete]').forEach(b => b.addEventListener('click', () => {
         if (confirm('Eliminare questa domanda?')) socket.emit('admin:question:delete', { id: b.dataset.delete });
@@ -164,9 +237,19 @@
   $('lobby-btn').addEventListener('click', () => socket.emit('admin:phase:lobby'));
 
   // ---------- Control tab ----------
+  $('podium-show-btn').addEventListener('click', () => socket.emit('admin:podium:show'));
+  $('podium-hide-btn').addEventListener('click', () => socket.emit('admin:podium:hide'));
+  $('save-time-limit-btn').addEventListener('click', () => {
+    socket.emit('admin:settings:update', { answerTimeLimit: Number($('answer-time-limit').value) || 0 });
+  });
+
   function renderControl() {
     if (!pub) return;
-    $('current-phase-label').textContent = 'Fase: ' + pub.phase;
+    $('current-phase-label').textContent = 'Fase: ' + pub.phase + (pub.podium ? ' · 🏆 podio in onda' : '');
+    if (!timeLimitInit && pub.settings && pub.settings.answerTimeLimit !== undefined) {
+      $('answer-time-limit').value = pub.settings.answerTimeLimit;
+      timeLimitInit = true;
+    }
     const q = pub.question;
     const card = $('current-question-card');
     if (!q) { card.style.display = 'none'; return; }
@@ -327,11 +410,33 @@
     });
   }
 
+  // ---------- Midnight countdown tab ----------
+  $('midnight-start-btn').addEventListener('click', () => {
+    const val = $('midnight-target').value;
+    if (!val) return alert('Scegli data e ora della mezzanotte.');
+    const targetTime = new Date(val).getTime();
+    if (!Number.isFinite(targetTime)) return alert('Data non valida.');
+    socket.emit('admin:countdown:start', { targetTime });
+  });
+  $('midnight-stop-btn').addEventListener('click', () => socket.emit('admin:countdown:stop'));
+
+  function renderMidnight() {
+    if (!pub) return;
+    const el = $('midnight-status');
+    if (pub.countdown && pub.countdown.active) {
+      el.textContent = '🎊 Conto alla rovescia attivo, in onda sullo schermo grande — punta a: ' +
+        new Date(pub.countdown.targetTime).toLocaleString('it-IT');
+    } else {
+      el.textContent = 'Nessun conto alla rovescia attivo.';
+    }
+  }
+
   function renderAll() {
     renderQuestionBank();
     renderControl();
     renderTeams();
     renderPlayers();
+    renderMidnight();
     if (pub) renderApplyWheelRow();
   }
 })();

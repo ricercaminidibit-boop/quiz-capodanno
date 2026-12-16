@@ -63,6 +63,14 @@ Tutti i dispositivi (il tuo computer, lo schermo/TV, i telefoni degli ospiti) **
 
 **Tab "Ruota"**: personalizza gli spicchi (punti bonus/malus, sorprese) e falla girare sullo schermo in qualsiasi momento, poi assegna il risultato a una squadra.
 
+**Tab "Mezzanotte"**: scegli data e ora esatte della mezzanotte e premi "Avvia conto alla rovescia". Sullo schermo grande parte un countdown enorme che, allo scadere, si trasforma in una scritta "BUON ANNO!" con fuochi d'artificio e confetti a ripetizione. "Ferma" lo interrompe in qualsiasi momento.
+
+**Podio finale**: nel tab "Controllo", il pulsante "🏆 Mostra Podio Finale" mostra sullo schermo grande la classifica finale a podio (oro/argento/bronzo) con le altre squadre a seguire. "Nascondi Podio" torna al gioco normale.
+
+**Timer di risposta**: sempre nel tab "Controllo", puoi impostare un numero di secondi entro cui una squadra deve rispondere dopo aver premuto il buzzer (0 = nessun limite). Allo scadere del tempo la squadra viene automaticamente segnata come "sbagliato" e il buzzer si riapre per le altre, con una barra visibile sullo schermo grande che mostra il tempo rimanente.
+
+**Modifica ed esporta domande**: nel tab "Domande", l'icona ✎ accanto a ogni domanda la carica nel form per modificarla (il pulsante diventa "Salva modifiche"). "Esporta JSON" scarica tutta la banca domande in un file da conservare o condividere; "Importa JSON" la ricarica (utile per prepararla al computer e portarla pronta alla festa, o per condividerla con chi ti aiuta a organizzare).
+
 ## 6. Consigli pratici
 
 - **Prova tutto qualche giorno prima**: crea qualche domanda di prova, collega un telefono, verifica che il buzzer funzioni e che l'audio delle canzoni parta bene.

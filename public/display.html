@@ -47,6 +47,9 @@
 
     <div id="buzz-banner" class="buzz-banner" style="display:none;">
       <span id="buzz-banner-text"></span>
+      <div id="answer-timer-track" class="answer-timer-track" style="display:none;">
+        <div id="answer-timer-fill" class="answer-timer-fill"></div>
+      </div>
     </div>
 
     <div id="excluded-row" class="row" style="justify-content:center; margin-top:10px;"></div>
@@ -61,6 +64,22 @@
     <h2 style="text-align:center;">🎡 La Ruota della Fortuna!</h2>
     <canvas id="wheel-canvas" width="520" height="520"></canvas>
     <h2 id="wheel-result" class="title-xl" style="display:none; margin-top:14px;"></h2>
+  </section>
+
+  <!-- MIDNIGHT COUNTDOWN -->
+  <section id="countdown-view" class="stage-view" style="display:none;">
+    <p class="muted countdown-label">Il nuovo anno sta per iniziare...</p>
+    <div id="countdown-digits" class="countdown-digits">00:00:00</div>
+    <div id="countdown-finale" class="countdown-finale" style="display:none;">
+      <div id="countdown-finale-text" class="countdown-finale-text">🎆 BUON ANNO! 🎆</div>
+    </div>
+  </section>
+
+  <!-- FINAL PODIUM -->
+  <section id="podium-view" class="stage-view" style="display:none;">
+    <h2 class="title-xl" style="margin-bottom:10px;">🏆 Classifica Finale 🏆</h2>
+    <div id="podium-stage" class="podium-stage"></div>
+    <div id="podium-rest" class="row" style="justify-content:center; margin-top:18px; flex-wrap:wrap;"></div>
   </section>
 
   <footer id="scoreboard"></footer>

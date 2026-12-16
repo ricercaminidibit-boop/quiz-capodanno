@@ -124,10 +124,19 @@ function freshRound() {
     imageRevealStep: 0,
     songPlaying: false,
     songToken: null,
-    wheel: { spinning: false, resultIndex: null, spinToken: null }
+    wheel: { spinning: false, resultIndex: null, spinToken: null },
+    answerDeadline: null,
+    timerToken: null
   };
 }
 let round = freshRound();
+let countdown = { active: false, targetTime: null, token: null };
+let podiumVisible = false;
+
+function clearAnswerTimer() {
+  round.answerDeadline = null;
+  round.timerToken = null;
+}
 
 // socket.id -> { playerId, teamId }
 const connectedPlayers = new Map();
@@ -162,6 +171,9 @@ function publicState() {
       spinToken: round.wheel.spinToken,
       segments: db.get('wheel.segments').value()
     },
+    answerDeadline: round.answerDeadline,
+    countdown,
+    podium: podiumVisible,
     teams: db.get('teams').value(),
     settings: db.get('settings').value()
   };
@@ -194,6 +206,17 @@ function broadcastAll() {
 
 function findTeam(teamId) {
   return db.get('teams').find({ id: teamId }).value();
+}
+
+function markWrong(teamId, isTimeout) {
+  const team = findTeam(teamId);
+  if (!team) return;
+  if (!round.excludedTeams.includes(teamId)) round.excludedTeams.push(teamId);
+  round.buzzOrder = [];
+  round.buzzerOpen = true;
+  clearAnswerTimer();
+  broadcastPublic();
+  io.to('game').emit('fx:wrong', { teamId, teamName: team.name, color: team.color, timeout: !!isTimeout });
 }
 
 io.on('connection', (socket) => {
@@ -274,6 +297,22 @@ io.on('connection', (socket) => {
       time: Date.now()
     });
     round.buzzerOpen = false;
+
+    const limitSeconds = Number(db.get('settings.answerTimeLimit').value()) || 0;
+    if (limitSeconds > 0) {
+      const token = nanoid(6);
+      round.timerToken = token;
+      round.answerDeadline = Date.now() + limitSeconds * 1000;
+      setTimeout(() => {
+        if (round.timerToken !== token) return; // superseded or already resolved
+        if (!round.buzzOrder[0] || round.buzzOrder[0].teamId !== team.id) return;
+        markWrong(team.id, true);
+      }, limitSeconds * 1000);
+    } else {
+      round.answerDeadline = null;
+      round.timerToken = null;
+    }
+
     broadcastPublic();
     io.to('game').emit('fx:buzz', { teamId: team.id, teamName: team.name, color: team.color });
   });
@@ -371,6 +410,7 @@ io.on('connection', (socket) => {
     round.buzzOrder = [];
     round.excludedTeams = [];
     round.buzzerOpen = false;
+    clearAnswerTimer();
     broadcastPublic();
   });
 
@@ -383,21 +423,17 @@ io.on('connection', (socket) => {
     round.phase = 'reveal';
     round.revealed = true;
     round.buzzerOpen = false;
+    clearAnswerTimer();
     broadcastAll();
     io.to('game').emit('fx:correct', { teamId, teamName: team.name, color: team.color, points });
   });
 
   socket.on('admin:answer:wrong', ({ teamId } = {}) => {
-    const team = findTeam(teamId);
-    if (!team) return;
-    if (!round.excludedTeams.includes(teamId)) round.excludedTeams.push(teamId);
-    round.buzzOrder = [];
-    round.buzzerOpen = true;
-    broadcastPublic();
-    io.to('game').emit('fx:wrong', { teamId, teamName: team.name, color: team.color });
+    markWrong(teamId, false);
   });
 
   socket.on('admin:answer:reveal', () => {
+    clearAnswerTimer();
     round.revealed = true;
     round.phase = 'reveal';
     round.buzzerOpen = false;
@@ -468,9 +504,53 @@ io.on('connection', (socket) => {
     broadcastAll();
   });
 
-  socket.on('admin:settings:update', ({ title } = {}) => {
+  socket.on('admin:settings:update', ({ title, answerTimeLimit } = {}) => {
     if (title) db.set('settings.title', String(title).slice(0, 60)).write();
+    if (answerTimeLimit !== undefined) {
+      const n = Math.max(0, Math.min(300, Number(answerTimeLimit) || 0));
+      db.set('settings.answerTimeLimit', n).write();
+    }
     broadcastAll();
+  });
+
+  // ---------- Admin: midnight countdown ----------
+  socket.on('admin:countdown:start', ({ targetTime } = {}) => {
+    const t = Number(targetTime);
+    if (!Number.isFinite(t)) return;
+    countdown = { active: true, targetTime: t, token: nanoid(6) };
+    broadcastPublic();
+  });
+  socket.on('admin:countdown:stop', () => {
+    countdown = { active: false, targetTime: null, token: null };
+    broadcastPublic();
+  });
+
+  // ---------- Admin: final podium ----------
+  socket.on('admin:podium:show', () => {
+    podiumVisible = true;
+    broadcastPublic();
+  });
+  socket.on('admin:podium:hide', () => {
+    podiumVisible = false;
+    broadcastPublic();
+  });
+
+  // ---------- Admin: bulk question import ----------
+  socket.on('admin:question:bulkAdd', ({ questions } = {}) => {
+    if (!Array.isArray(questions) || !questions.length) return;
+    const toAdd = questions.slice(0, 200).map(q => ({
+      id: nanoid(10),
+      type: ['classic', 'song', 'image'].includes(q.type) ? q.type : 'classic',
+      text: String(q.text || '').slice(0, 500),
+      answer: String(q.answer || '').slice(0, 500),
+      points: Number.isFinite(q.points) ? q.points : 10,
+      imageAssetUrl: q.imageAssetUrl || null,
+      audioAssetUrl: q.audioAssetUrl || null,
+      createdAt: Date.now()
+    })).filter(q => q.text);
+    if (!toAdd.length) return;
+    db.get('questions').push(...toAdd).write();
+    broadcastAdmin();
   });
 
   socket.on('disconnect', () => {

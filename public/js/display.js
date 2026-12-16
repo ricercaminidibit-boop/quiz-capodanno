@@ -3,7 +3,9 @@
     lobby: document.getElementById('lobby-view'),
     question: document.getElementById('question-view'),
     reveal: document.getElementById('question-view'),
-    wheel: document.getElementById('wheel-view')
+    wheel: document.getElementById('wheel-view'),
+    countdown: document.getElementById('countdown-view'),
+    podium: document.getElementById('podium-view')
   };
   const questionTypeBadge = document.getElementById('question-type-badge');
   const questionText = document.getElementById('question-text');
@@ -14,6 +16,8 @@
   const songAudio = document.getElementById('song-audio');
   const buzzBanner = document.getElementById('buzz-banner');
   const buzzBannerText = document.getElementById('buzz-banner-text');
+  const answerTimerTrack = document.getElementById('answer-timer-track');
+  const answerTimerFill = document.getElementById('answer-timer-fill');
   const excludedRow = document.getElementById('excluded-row');
   const answerBanner = document.getElementById('answer-banner');
   const answerText = document.getElementById('answer-text');
@@ -26,6 +30,11 @@
   const fireworksCanvas = document.getElementById('fireworks-canvas');
   const gameTitle = document.getElementById('game-title');
   const qrJoin = document.getElementById('qr-join');
+  const countdownDigits = document.getElementById('countdown-digits');
+  const countdownFinale = document.getElementById('countdown-finale');
+  const countdownLabel = document.querySelector('.countdown-label');
+  const podiumStage = document.getElementById('podium-stage');
+  const podiumRest = document.getElementById('podium-rest');
 
   const TYPE_LABEL = { classic: '❓ Domanda', song: '🎵 Indovina la canzone', image: '🖼️ Indovina l\'immagine' };
   const BLUR_STEPS = [40, 32, 24, 14, 6, 0];
@@ -65,6 +74,10 @@
   function sfxWrong() { tone(160, 0, 0.5, 'sawtooth', 0.22); tone(110, 0.1, 0.5, 'sawtooth', 0.18); }
   function sfxBuzz() { tone(880, 0, 0.12, 'square', 0.15); }
   function sfxWheel() { [392, 494, 587, 784].forEach((f, i) => tone(f, i * 0.05, 0.4, 'triangle', 0.18)); }
+  function sfxTimeout() { tone(220, 0, 0.4, 'square', 0.2); }
+  function sfxMidnight() {
+    [392, 523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, i * 0.15, 0.9, 'triangle', 0.22));
+  }
 
   function escapeHtml(s) {
     return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -103,11 +116,141 @@
     setTimeout(() => chip.classList.remove(cls), 1400);
   }
 
+  // ---------- Midnight countdown ----------
+  let countdownTimer = null;
+  let lastCountdownToken = null;
+  let midnightFired = false;
+  let confettiLoopTimer = null;
+
+  function formatCountdown(ms) {
+    const total = Math.max(0, Math.ceil(ms / 1000));
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const s = total % 60;
+    const pad = (n) => String(n).padStart(2, '0');
+    return h > 0 ? `${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+  }
+
+  function countdownTick(targetTime) {
+    const remain = targetTime - Date.now();
+    if (remain <= 0) {
+      if (!midnightFired) {
+        midnightFired = true;
+        countdownDigits.style.display = 'none';
+        countdownLabel.style.display = 'none';
+        countdownFinale.style.display = '';
+        sfxMidnight();
+        confettiBurst(confettiCanvas, { count: 260 });
+        let bursts = 0;
+        clearInterval(confettiLoopTimer);
+        confettiLoopTimer = setInterval(() => {
+          confettiBurst(confettiCanvas, { count: 180 });
+          bursts++;
+          if (bursts > 6) clearInterval(confettiLoopTimer);
+        }, 1500);
+      }
+      return;
+    }
+    countdownDigits.textContent = formatCountdown(remain);
+    countdownDigits.classList.toggle('final-seconds', remain < 10000);
+  }
+
+  function startCountdown(targetTime) {
+    stopCountdown(false);
+    midnightFired = false;
+    countdownDigits.style.display = '';
+    countdownLabel.style.display = '';
+    countdownFinale.style.display = 'none';
+    countdownTick(targetTime);
+    countdownTimer = setInterval(() => countdownTick(targetTime), 200);
+  }
+
+  function stopCountdown(resetView) {
+    if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; }
+    if (confettiLoopTimer) { clearInterval(confettiLoopTimer); confettiLoopTimer = null; }
+    if (resetView) {
+      countdownFinale.style.display = 'none';
+      countdownDigits.style.display = '';
+      countdownLabel.style.display = '';
+    }
+  }
+
+  // ---------- Answer timer bar ----------
+  let answerTimerRAF = null;
+  let answerTimerTotal = null;
+  let answerTimerDeadline = null;
+
+  function tickAnswerTimer() {
+    if (!answerTimerDeadline) { answerTimerRAF = null; return; }
+    const remain = answerTimerDeadline - Date.now();
+    const frac = Math.max(0, Math.min(1, remain / answerTimerTotal));
+    answerTimerFill.style.transform = `scaleX(${frac})`;
+    answerTimerFill.classList.toggle('urgent', frac < 0.3);
+    if (remain > 0) answerTimerRAF = requestAnimationFrame(tickAnswerTimer);
+    else answerTimerRAF = null; // the server's own fx:wrong (timeout:true) provides the sound cue
+  }
+
+  function startAnswerTimer(deadline) {
+    if (!deadline) { stopAnswerTimer(); return; }
+    answerTimerTrack.style.display = '';
+    if (deadline !== answerTimerDeadline) {
+      answerTimerDeadline = deadline;
+      answerTimerTotal = Math.max(1, deadline - Date.now());
+    }
+    if (!answerTimerRAF) answerTimerRAF = requestAnimationFrame(tickAnswerTimer);
+  }
+
+  function stopAnswerTimer() {
+    answerTimerDeadline = null;
+    answerTimerTotal = null;
+    if (answerTimerRAF) { cancelAnimationFrame(answerTimerRAF); answerTimerRAF = null; }
+    answerTimerTrack.style.display = 'none';
+    answerTimerFill.style.transform = 'scaleX(1)';
+    answerTimerFill.classList.remove('urgent');
+  }
+
+  // ---------- Final podium ----------
+  function renderPodium(teams) {
+    const sorted = [...teams].sort((a, b) => b.score - a.score);
+    const top3 = sorted.slice(0, 3);
+    const rest = sorted.slice(3);
+    const medals = ['🥇', '🥈', '🥉'];
+    podiumStage.innerHTML = top3.map((t, i) => `
+      <div class="podium-step rank-${i + 1}">
+        <div class="podium-name">${medals[i]} ${escapeHtml(t.name)}</div>
+        <div class="podium-score">${t.score} pt</div>
+        <div class="podium-riser" style="background-color:${t.color}">${i + 1}</div>
+      </div>`).join('');
+    podiumRest.innerHTML = rest.map((t, i) => `
+      <span class="chip" style="background:${t.color}22; border:1px solid ${t.color};">
+        ${i + 4}º ${escapeHtml(t.name)} — ${t.score} pt
+      </span>`).join('');
+  }
+
   function render(state) {
     gameTitle.textContent = `🎉 ${state.settings.title || 'Quiz di Capodanno'} 🥂`;
     renderScoreboard(state.teams);
 
+    // Midnight countdown takes priority over everything else
+    if (state.countdown && state.countdown.active) {
+      if (state.countdown.token !== lastCountdownToken) {
+        lastCountdownToken = state.countdown.token;
+        startCountdown(state.countdown.targetTime);
+      }
+      setView('countdown');
+      return;
+    } else if (lastCountdownToken !== null) {
+      lastCountdownToken = null;
+      stopCountdown(true);
+    }
+
     if (showingWheel) return; // wheel overlay takes priority while active
+
+    if (state.podium) {
+      renderPodium(state.teams);
+      setView('podium');
+      return;
+    }
 
     if (state.phase === 'lobby' || !state.question) {
       setView('lobby');
@@ -151,8 +294,10 @@
       buzzBanner.style.display = '';
       buzzBanner.style.background = first.color;
       buzzBannerText.textContent = `🙋 ${first.teamName}${first.playerName ? ' (' + first.playerName + ')' : ''} ha premuto!`;
+      startAnswerTimer(state.answerDeadline);
     } else {
       buzzBanner.style.display = 'none';
+      stopAnswerTimer();
     }
 
     excludedRow.innerHTML = state.excludedTeams.map(id => {
@@ -208,5 +353,5 @@
     sfxCorrect();
     confettiBurst(confettiCanvas, { colors: [d.color, '#f5c542', '#fff'] });
   });
-  socket.on('fx:wrong', (d) => { flashChip(d.teamId, 'flash-wrong'); sfxWrong(); });
+  socket.on('fx:wrong', (d) => { flashChip(d.teamId, 'flash-wrong'); d.timeout ? sfxTimeout() : sfxWrong(); });
 })();

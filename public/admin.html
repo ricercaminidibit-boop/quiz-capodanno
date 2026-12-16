@@ -20,6 +20,7 @@
     <button class="tab-btn" data-tab="questions">📋 Domande</button>
     <button class="tab-btn" data-tab="teams">👥 Squadre</button>
     <button class="tab-btn" data-tab="wheel">🎡 Ruota</button>
+    <button class="tab-btn" data-tab="midnight">🎊 Mezzanotte</button>
   </nav>
 
   <!-- CONTROL TAB -->
@@ -31,8 +32,15 @@
       </div>
       <div class="row" style="margin-top:10px;">
         <button id="lobby-btn" class="btn">🏠 Torna alla Lobby</button>
+        <button id="podium-show-btn" class="btn btn-gold">🏆 Mostra Podio Finale</button>
+        <button id="podium-hide-btn" class="btn">Nascondi Podio</button>
         <span class="spacer"></span>
         <span class="muted" id="current-phase-label">Fase: lobby</span>
+      </div>
+      <div class="row" style="margin-top:10px; border-top:1px solid var(--card-border); padding-top:12px;">
+        <label style="margin:0;">⏱️ Tempo per rispondere (secondi, 0 = disattivato)</label>
+        <input type="number" id="answer-time-limit" min="0" max="300" style="width:80px;">
+        <button id="save-time-limit-btn" class="btn">💾 Salva</button>
       </div>
     </div>
 
@@ -90,11 +98,21 @@
         <div id="q-audio-preview" class="preview-row"></div>
       </div>
 
-      <button id="add-question-btn" class="btn btn-gold btn-block" style="margin-top:16px;">Aggiungi alla banca domande</button>
+      <div class="row" style="margin-top:16px;">
+        <button id="add-question-btn" class="btn btn-gold btn-block">Aggiungi alla banca domande</button>
+        <button id="cancel-edit-btn" class="btn" style="display:none;">Annulla modifica</button>
+      </div>
     </div>
 
     <div class="card" style="margin-top:16px;">
-      <h3>📚 Banca domande</h3>
+      <div class="row" style="justify-content:space-between;">
+        <h3 style="margin:0;">📚 Banca domande</h3>
+        <div class="row">
+          <button id="export-questions-btn" class="btn">⬇️ Esporta JSON</button>
+          <button id="import-questions-btn" class="btn">⬆️ Importa JSON</button>
+          <input type="file" id="import-questions-file" accept="application/json" style="display:none;">
+        </div>
+      </div>
       <div id="question-bank-list"></div>
     </div>
   </div>
@@ -130,6 +148,20 @@
     <div class="card" style="margin-top:16px; text-align:center;">
       <button id="spin-wheel-btn" class="btn btn-gold btn-lg">🎡 Gira la ruota sullo schermo!</button>
       <div class="row" style="justify-content:center; margin-top:16px;" id="apply-wheel-row"></div>
+    </div>
+  </div>
+
+  <!-- MIDNIGHT TAB -->
+  <div class="tab-panel" id="tab-midnight">
+    <div class="card">
+      <h3>🎊 Conto alla rovescia di Mezzanotte</h3>
+      <p class="muted">Imposta l'orario esatto della mezzanotte e avvia il conto alla rovescia sullo schermo grande: allo scadere parte la finale con fuochi d'artificio e confetti.</p>
+      <div class="row">
+        <input type="datetime-local" id="midnight-target" style="flex:1;">
+        <button id="midnight-start-btn" class="btn btn-gold">▶️ Avvia conto alla rovescia</button>
+        <button id="midnight-stop-btn" class="btn btn-red">⏹️ Ferma</button>
+      </div>
+      <p class="muted" id="midnight-status" style="margin-top:10px;">Nessun conto alla rovescia attivo.</p>
     </div>
   </div>
 
