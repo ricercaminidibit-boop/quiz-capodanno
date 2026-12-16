@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quiz di Capodanno - Pannello Conduttore</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ctext y=%27.9em%27 font-size=%2790%27%3E%F0%9F%8E%89%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/admin.css">
+</head>
+<body>
+<div class="container" style="max-width:980px;">
+  <div class="row" style="justify-content:space-between;">
+    <h1 style="margin:0;">🎛️ Pannello Conduttore</h1>
+    <span id="conn-dot" class="chip" style="background:#333;">● offline</span>
+  </div>
+
+  <nav class="tabs" id="tabs">
+    <button class="tab-btn active" data-tab="control">🎮 Controllo</button>
+    <button class="tab-btn" data-tab="questions">📋 Domande</button>
+    <button class="tab-btn" data-tab="teams">👥 Squadre</button>
+    <button class="tab-btn" data-tab="wheel">🎡 Ruota</button>
+  </nav>
+
+  <!-- CONTROL TAB -->
+  <div class="tab-panel active" id="tab-control">
+    <div class="card">
+      <div class="row">
+        <select id="question-select" style="flex:1;"></select>
+        <button id="load-question-btn" class="btn btn-gold">Carica ▶️</button>
+      </div>
+      <div class="row" style="margin-top:10px;">
+        <button id="lobby-btn" class="btn">🏠 Torna alla Lobby</button>
+        <span class="spacer"></span>
+        <span class="muted" id="current-phase-label">Fase: lobby</span>
+      </div>
+    </div>
+
+    <div class="card" id="current-question-card" style="display:none;">
+      <h3 id="cq-text"></h3>
+      <p class="muted">Risposta: <strong id="cq-answer"></strong> — Punti: <strong id="cq-points"></strong></p>
+
+      <div id="image-controls" style="display:none;">
+        <label>Livello rivelazione immagine</label>
+        <input type="range" id="image-reveal-slider" min="0" max="5" step="1" value="0">
+      </div>
+
+      <div id="song-controls" class="row" style="display:none;">
+        <button id="song-play-btn" class="btn btn-green">▶️ Play</button>
+        <button id="song-pause-btn" class="btn">⏸️ Pausa</button>
+        <button id="song-stop-btn" class="btn">⏹️ Stop</button>
+      </div>
+
+      <div class="row" style="margin-top:16px;">
+        <button id="buzzer-open-btn" class="btn btn-green btn-lg">🔓 Apri Buzzer</button>
+        <button id="buzzer-close-btn" class="btn btn-red">🔒 Chiudi</button>
+        <button id="buzzer-reset-btn" class="btn">↺ Reset Buzzer</button>
+        <button id="reveal-answer-btn" class="btn">💡 Rivela risposta</button>
+      </div>
+
+      <div id="buzz-order-list" style="margin-top:16px;"></div>
+    </div>
+  </div>
+
+  <!-- QUESTIONS TAB -->
+  <div class="tab-panel" id="tab-questions">
+    <div class="card">
+      <h3>➕ Nuova domanda</h3>
+      <label>Tipo</label>
+      <select id="q-type">
+        <option value="classic">❓ Classica (solo testo)</option>
+        <option value="song">🎵 Indovina la canzone</option>
+        <option value="image">🖼️ Indovina l'immagine</option>
+      </select>
+      <label>Domanda / testo mostrato</label>
+      <textarea id="q-text" rows="2" placeholder="Es. In che anno è caduto il muro di Berlino?"></textarea>
+      <label>Risposta (visibile solo a te)</label>
+      <input id="q-answer" placeholder="Es. 1989">
+      <label>Punti</label>
+      <input id="q-points" type="number" value="10">
+
+      <div id="q-image-field" style="display:none;">
+        <label>Immagine</label>
+        <input type="file" id="q-image-file" accept="image/*">
+        <div id="q-image-preview" class="preview-row"></div>
+      </div>
+      <div id="q-audio-field" style="display:none;">
+        <label>Canzone (audio)</label>
+        <input type="file" id="q-audio-file" accept="audio/*">
+        <div id="q-audio-preview" class="preview-row"></div>
+      </div>
+
+      <button id="add-question-btn" class="btn btn-gold btn-block" style="margin-top:16px;">Aggiungi alla banca domande</button>
+    </div>
+
+    <div class="card" style="margin-top:16px;">
+      <h3>📚 Banca domande</h3>
+      <div id="question-bank-list"></div>
+    </div>
+  </div>
+
+  <!-- TEAMS TAB -->
+  <div class="tab-panel" id="tab-teams">
+    <div class="card">
+      <h3>➕ Nuova squadra</h3>
+      <div class="row">
+        <input id="new-team-name" placeholder="Nome squadra" style="flex:1;">
+        <button id="add-team-btn" class="btn btn-gold">Aggiungi</button>
+      </div>
+    </div>
+    <div class="card" style="margin-top:16px;">
+      <h3>🏆 Squadre e punteggi</h3>
+      <div id="teams-list"></div>
+      <button id="reset-scores-btn" class="btn btn-red" style="margin-top:14px;">↺ Azzera tutti i punteggi</button>
+    </div>
+    <div class="card" style="margin-top:16px;">
+      <h3>📱 Partecipanti collegati</h3>
+      <div id="players-list" class="muted"></div>
+    </div>
+  </div>
+
+  <!-- WHEEL TAB -->
+  <div class="tab-panel" id="tab-wheel">
+    <div class="card">
+      <h3>🎡 Spicchi della ruota</h3>
+      <div id="wheel-segments-list"></div>
+      <button id="add-segment-btn" class="btn" style="margin-top:10px;">➕ Aggiungi spicchio</button>
+      <button id="save-wheel-btn" class="btn btn-gold" style="margin-top:10px;">💾 Salva ruota</button>
+    </div>
+    <div class="card" style="margin-top:16px; text-align:center;">
+      <button id="spin-wheel-btn" class="btn btn-gold btn-lg">🎡 Gira la ruota sullo schermo!</button>
+      <div class="row" style="justify-content:center; margin-top:16px;" id="apply-wheel-row"></div>
+    </div>
+  </div>
+
+  <p class="muted" style="text-align:center; margin-top:30px;">
+    Apri su un altro dispositivo: <a href="/display" target="_blank">Schermo grande</a> ·
+    <a href="/player" target="_blank">Partecipante</a> · <a href="/" target="_blank">Home</a>
+  </p>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script src="/js/admin.js"></script>
+</body>
+</html>

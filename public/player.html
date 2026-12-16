@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Quiz di Capodanno - Partecipante</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ctext y=%27.9em%27 font-size=%2790%27%3E%F0%9F%8E%89%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/player.css">
+</head>
+<body>
+<div id="toast" class="toast" style="display:none;"></div>
+
+<!-- JOIN SCREEN -->
+<div id="join-screen" class="container">
+  <h1 class="title-xl">🎉 Entra nel gioco</h1>
+
+  <div class="card">
+    <label for="name-input">Il tuo nome</label>
+    <input id="name-input" maxlength="40" placeholder="Es. Marco">
+
+    <div id="existing-teams-wrap">
+      <label>Scegli una squadra</label>
+      <div id="team-list" class="grid" style="grid-template-columns: repeat(auto-fill, minmax(140px,1fr));"></div>
+    </div>
+
+    <div style="margin-top:18px; border-top:1px solid var(--card-border); padding-top:14px;">
+      <label>Oppure crea una nuova squadra</label>
+      <div class="row">
+        <input id="new-team-input" maxlength="30" placeholder="Nome nuova squadra" style="flex:1;">
+      </div>
+      <div class="row" id="color-picker" style="margin-top:10px;"></div>
+    </div>
+
+    <button id="join-btn" class="btn btn-gold btn-lg btn-block" style="margin-top:20px;">Entra nel gioco 🚀</button>
+    <p id="join-error" class="muted" style="color:#ff8a8a; display:none;"></p>
+  </div>
+</div>
+
+<!-- PLAY SCREEN -->
+<div id="play-screen" class="container" style="display:none; text-align:center;">
+  <div class="row" style="justify-content:center;">
+    <span class="team-dot" id="my-team-dot"></span>
+    <h2 id="my-team-name" style="margin:0;"></h2>
+  </div>
+  <p class="muted" id="my-player-name"></p>
+  <p style="font-size:2rem; font-weight:800; margin: 2px 0 18px;" id="my-team-score">0 pt</p>
+
+  <button id="buzz-btn" class="buzzer" disabled>
+    <span id="buzz-label">ATTENDI...</span>
+  </button>
+
+  <p id="status-line" class="muted" style="margin-top:22px; min-height: 1.4em; font-size:1.05rem;"></p>
+
+  <button id="change-team-btn" class="btn" style="margin-top:30px;">Cambia squadra / nome</button>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script src="/js/player.js"></script>
+</body>
+</html>

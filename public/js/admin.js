@@ -1,0 +1,337 @@
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  const TYPE_EMOJI = { classic: '❓', song: '🎵', image: '🖼️' };
+
+  // ---------- Tabs ----------
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+      btn.classList.add('active');
+      $('tab-' + btn.dataset.tab).classList.add('active');
+    });
+  });
+  function goTab(name) {
+    document.querySelector(`.tab-btn[data-tab="${name}"]`).click();
+  }
+
+  // ---------- Socket ----------
+  const socket = io();
+  let pub = null;
+  let adm = null;
+  let uploadedImageUrl = null;
+  let uploadedAudioUrl = null;
+  let wheelSegmentsLocal = null;
+  let lastWheelFxResult = null;
+
+  socket.on('connect', () => {
+    socket.emit('hello', { role: 'admin' });
+    $('conn-dot').textContent = '● online';
+    $('conn-dot').style.background = '#1b5e20';
+  });
+  socket.on('disconnect', () => {
+    $('conn-dot').textContent = '● offline';
+    $('conn-dot').style.background = '#333';
+  });
+
+  socket.on('state:public', (state) => {
+    pub = state;
+    if (!wheelSegmentsLocal) {
+      wheelSegmentsLocal = state.wheel.segments.map(s => ({ ...s }));
+      renderWheelEditor();
+    }
+    renderAll();
+  });
+  socket.on('state:admin', (state) => {
+    adm = state;
+    renderAll();
+  });
+  socket.on('fx:wheelResult', (d) => {
+    lastWheelFxResult = d;
+    renderApplyWheelRow();
+  });
+
+  // ---------- Upload helper ----------
+  async function uploadFile(file) {
+    const fd = new FormData();
+    fd.append('file', file);
+    const res = await fetch('/api/upload', { method: 'POST', body: fd });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Upload fallito');
+    }
+    return res.json();
+  }
+
+  // ---------- Questions form ----------
+  $('q-type').addEventListener('change', () => {
+    const t = $('q-type').value;
+    $('q-image-field').style.display = t === 'image' ? '' : 'none';
+    $('q-audio-field').style.display = t === 'song' ? '' : 'none';
+  });
+
+  $('q-image-file').addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    $('q-image-preview').innerHTML = '<span class="muted">Caricamento...</span>';
+    try {
+      const asset = await uploadFile(file);
+      uploadedImageUrl = asset.url;
+      $('q-image-preview').innerHTML = `<img src="${asset.url}"><span class="muted">${escapeHtml(asset.originalName)}</span>`;
+    } catch (err) {
+      $('q-image-preview').innerHTML = `<span class="muted" style="color:#ff8a8a;">${escapeHtml(err.message)}</span>`;
+    }
+  });
+
+  $('q-audio-file').addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    $('q-audio-preview').innerHTML = '<span class="muted">Caricamento...</span>';
+    try {
+      const asset = await uploadFile(file);
+      uploadedAudioUrl = asset.url;
+      $('q-audio-preview').innerHTML = `<audio controls src="${asset.url}" style="height:34px;"></audio><span class="muted">${escapeHtml(asset.originalName)}</span>`;
+    } catch (err) {
+      $('q-audio-preview').innerHTML = `<span class="muted" style="color:#ff8a8a;">${escapeHtml(err.message)}</span>`;
+    }
+  });
+
+  $('add-question-btn').addEventListener('click', () => {
+    const type = $('q-type').value;
+    const text = $('q-text').value.trim();
+    const answer = $('q-answer').value.trim();
+    const points = Number($('q-points').value) || 10;
+    if (!text) return alert('Scrivi il testo della domanda.');
+    if (type === 'image' && !uploadedImageUrl) return alert('Carica un\'immagine.');
+    if (type === 'song' && !uploadedAudioUrl) return alert('Carica un file audio.');
+
+    socket.emit('admin:question:add', {
+      type, text, answer, points,
+      imageAssetUrl: type === 'image' ? uploadedImageUrl : null,
+      audioAssetUrl: type === 'song' ? uploadedAudioUrl : null
+    });
+
+    $('q-text').value = '';
+    $('q-answer').value = '';
+    $('q-points').value = 10;
+    $('q-image-file').value = '';
+    $('q-audio-file').value = '';
+    $('q-image-preview').innerHTML = '';
+    $('q-audio-preview').innerHTML = '';
+    uploadedImageUrl = null;
+    uploadedAudioUrl = null;
+  });
+
+  function renderQuestionBank() {
+    if (!adm) return;
+    const list = $('question-bank-list');
+    if (!adm.questions.length) {
+      list.innerHTML = '<p class="muted">Nessuna domanda ancora. Aggiungine una qui sopra.</p>';
+    } else {
+      list.innerHTML = adm.questions.map(q => `
+        <div class="list-item">
+          <span>${TYPE_EMOJI[q.type] || '❓'}</span>
+          <div class="grow">
+            <div>${escapeHtml(q.text)}</div>
+            <div class="muted" style="font-size:0.85rem;">Risposta: ${escapeHtml(q.answer)} · ${q.points} pt</div>
+          </div>
+          <button class="btn" data-select="${q.id}">Carica ▶️</button>
+          <button class="icon-btn" data-delete="${q.id}" title="Elimina">✕</button>
+        </div>`).join('');
+      list.querySelectorAll('[data-select]').forEach(b => b.addEventListener('click', () => {
+        socket.emit('admin:question:select', { id: b.dataset.select });
+        goTab('control');
+      }));
+      list.querySelectorAll('[data-delete]').forEach(b => b.addEventListener('click', () => {
+        if (confirm('Eliminare questa domanda?')) socket.emit('admin:question:delete', { id: b.dataset.delete });
+      }));
+    }
+
+    const sel = $('question-select');
+    const prev = sel.value;
+    sel.innerHTML = adm.questions.map(q =>
+      `<option value="${q.id}">${TYPE_EMOJI[q.type] || '❓'} ${escapeHtml(q.text.slice(0, 50))}</option>`
+    ).join('') || '<option value="">(nessuna domanda)</option>';
+    if (prev) sel.value = prev;
+  }
+
+  $('load-question-btn').addEventListener('click', () => {
+    const id = $('question-select').value;
+    if (id) socket.emit('admin:question:select', { id });
+  });
+  $('lobby-btn').addEventListener('click', () => socket.emit('admin:phase:lobby'));
+
+  // ---------- Control tab ----------
+  function renderControl() {
+    if (!pub) return;
+    $('current-phase-label').textContent = 'Fase: ' + pub.phase;
+    const q = pub.question;
+    const card = $('current-question-card');
+    if (!q) { card.style.display = 'none'; return; }
+    card.style.display = '';
+    $('cq-text').textContent = q.text;
+    $('cq-answer').textContent = adm && adm.currentQuestion ? adm.currentQuestion.answer : '(…)';
+    $('cq-points').textContent = q.points;
+
+    $('image-controls').style.display = q.type === 'image' ? '' : 'none';
+    $('image-reveal-slider').value = pub.imageRevealStep;
+    $('song-controls').style.display = q.type === 'song' ? '' : 'none';
+
+    $('buzzer-open-btn').disabled = pub.buzzerOpen;
+    $('buzzer-close-btn').disabled = !pub.buzzerOpen;
+
+    const list = $('buzz-order-list');
+    let html = '';
+    pub.buzzOrder.forEach((b, i) => {
+      html += `<div class="buzz-row ${i === 0 ? 'first' : ''}">
+        <span class="team-dot" style="background:${b.color}"></span>
+        <strong>${escapeHtml(b.teamName)}</strong>
+        <span class="muted">${escapeHtml(b.playerName || '')}</span>
+        <span class="spacer"></span>
+        <button class="btn btn-green" data-correct="${b.teamId}">✅ Corretto</button>
+        <button class="btn btn-red" data-wrong="${b.teamId}">❌ Sbagliato</button>
+      </div>`;
+    });
+    if (pub.excludedTeams.length) {
+      html += '<p class="muted" style="margin-top:8px;">Già sbagliato: ' +
+        pub.excludedTeams.map(id => {
+          const t = pub.teams.find(tt => tt.id === id);
+          return t ? escapeHtml(t.name) : '';
+        }).join(', ') + '</p>';
+    }
+    html += `<div class="row" style="margin-top:14px; border-top:1px solid var(--card-border); padding-top:12px;">
+      <span class="muted">Assegnazione manuale:</span>
+      <select id="manual-team-select">${pub.teams.map(t => `<option value="${t.id}">${escapeHtml(t.name)}</option>`).join('')}</select>
+      <button class="btn btn-green" id="manual-correct-btn">✅ Corretto</button>
+      <button class="btn btn-red" id="manual-wrong-btn">❌ Sbagliato</button>
+    </div>`;
+    list.innerHTML = html;
+
+    list.querySelectorAll('[data-correct]').forEach(b => b.addEventListener('click', () => socket.emit('admin:answer:correct', { teamId: b.dataset.correct })));
+    list.querySelectorAll('[data-wrong]').forEach(b => b.addEventListener('click', () => socket.emit('admin:answer:wrong', { teamId: b.dataset.wrong })));
+    const mc = $('manual-correct-btn'), mw = $('manual-wrong-btn'), ms = $('manual-team-select');
+    if (mc) mc.addEventListener('click', () => socket.emit('admin:answer:correct', { teamId: ms.value }));
+    if (mw) mw.addEventListener('click', () => socket.emit('admin:answer:wrong', { teamId: ms.value }));
+  }
+
+  $('image-reveal-slider').addEventListener('input', (e) => {
+    socket.emit('admin:image:revealStep', { step: Number(e.target.value) });
+  });
+  $('song-play-btn').addEventListener('click', () => socket.emit('admin:song:play'));
+  $('song-pause-btn').addEventListener('click', () => socket.emit('admin:song:pause'));
+  $('song-stop-btn').addEventListener('click', () => socket.emit('admin:song:stop'));
+  $('buzzer-open-btn').addEventListener('click', () => socket.emit('admin:buzzer:open'));
+  $('buzzer-close-btn').addEventListener('click', () => socket.emit('admin:buzzer:close'));
+  $('buzzer-reset-btn').addEventListener('click', () => socket.emit('admin:buzzer:reset'));
+  $('reveal-answer-btn').addEventListener('click', () => socket.emit('admin:answer:reveal'));
+
+  // ---------- Teams tab ----------
+  $('add-team-btn').addEventListener('click', () => {
+    const name = $('new-team-name').value.trim();
+    if (!name) return;
+    socket.emit('admin:team:create', { name });
+    $('new-team-name').value = '';
+  });
+
+  function renderTeams() {
+    if (!pub) return;
+    const list = $('teams-list');
+    if (!pub.teams.length) { list.innerHTML = '<p class="muted">Nessuna squadra ancora.</p>'; return; }
+    const sorted = [...pub.teams].sort((a, b) => b.score - a.score);
+    list.innerHTML = sorted.map(t => `
+      <div class="list-item">
+        <span class="team-dot" style="background:${t.color}"></span>
+        <div class="grow"><strong>${escapeHtml(t.name)}</strong></div>
+        <div class="score-controls">
+          <button class="icon-btn" data-adj="${t.id}:-10">-10</button>
+          <button class="icon-btn" data-adj="${t.id}:-1">-1</button>
+          <strong style="min-width:48px; text-align:center;">${t.score}</strong>
+          <button class="icon-btn" data-adj="${t.id}:1">+1</button>
+          <button class="icon-btn" data-adj="${t.id}:10">+10</button>
+        </div>
+        <button class="icon-btn" data-del="${t.id}" title="Elimina squadra">✕</button>
+      </div>`).join('');
+    list.querySelectorAll('[data-adj]').forEach(b => b.addEventListener('click', () => {
+      const [teamId, delta] = b.dataset.adj.split(':');
+      socket.emit('admin:team:score', { teamId, delta: Number(delta) });
+    }));
+    list.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', () => {
+      if (confirm('Eliminare questa squadra?')) socket.emit('admin:team:delete', { teamId: b.dataset.del });
+    }));
+  }
+
+  $('reset-scores-btn').addEventListener('click', () => {
+    if (confirm('Azzerare i punteggi di tutte le squadre?')) socket.emit('admin:game:resetScores');
+  });
+
+  function renderPlayers() {
+    if (!adm) return;
+    const el = $('players-list');
+    if (!adm.players.length) { el.innerHTML = 'Nessun partecipante ancora.'; return; }
+    el.innerHTML = adm.players.map(p => {
+      const team = pub ? pub.teams.find(t => t.id === p.teamId) : null;
+      return `<div class="row" style="padding:4px 0;">
+        <span class="${p.online ? 'online-dot' : 'offline-dot'}"></span>
+        <strong>${escapeHtml(p.name)}</strong>
+        <span class="muted">${team ? '— ' + escapeHtml(team.name) : ''}</span>
+      </div>`;
+    }).join('');
+  }
+
+  // ---------- Wheel tab ----------
+  function renderWheelEditor() {
+    if (!wheelSegmentsLocal) return;
+    const list = $('wheel-segments-list');
+    list.innerHTML = wheelSegmentsLocal.map((s, i) => `
+      <div class="segment-row">
+        <input type="color" value="${s.color}" data-idx="${i}" data-field="color">
+        <input type="text" value="${escapeHtml(s.label)}" data-idx="${i}" data-field="label" placeholder="Etichetta">
+        <input type="number" value="${s.points}" data-idx="${i}" data-field="points" title="Punti">
+        <button class="icon-btn" data-remove="${i}">✕</button>
+      </div>`).join('');
+    list.querySelectorAll('input').forEach(inp => inp.addEventListener('input', () => {
+      const idx = Number(inp.dataset.idx);
+      const field = inp.dataset.field;
+      wheelSegmentsLocal[idx][field] = field === 'points' ? Number(inp.value) : inp.value;
+    }));
+    list.querySelectorAll('[data-remove]').forEach(b => b.addEventListener('click', () => {
+      wheelSegmentsLocal.splice(Number(b.dataset.remove), 1);
+      renderWheelEditor();
+    }));
+  }
+  $('add-segment-btn').addEventListener('click', () => {
+    wheelSegmentsLocal.push({ label: 'Nuovo spicchio', color: '#1565c0', points: 0 });
+    renderWheelEditor();
+  });
+  $('save-wheel-btn').addEventListener('click', () => {
+    socket.emit('admin:wheel:update', { segments: wheelSegmentsLocal });
+  });
+  $('spin-wheel-btn').addEventListener('click', () => {
+    lastWheelFxResult = null;
+    renderApplyWheelRow();
+    socket.emit('admin:wheel:spin');
+  });
+
+  function renderApplyWheelRow() {
+    const row = $('apply-wheel-row');
+    if (!lastWheelFxResult || !pub) { row.innerHTML = ''; return; }
+    const seg = lastWheelFxResult.segment;
+    row.innerHTML = `<span class="chip" style="background:${seg.color}; color:#111;">${escapeHtml(seg.label)} (${seg.points >= 0 ? '+' : ''}${seg.points} pt)</span>
+      <select id="wheel-apply-team">${pub.teams.map(t => `<option value="${t.id}">${escapeHtml(t.name)}</option>`).join('')}</select>
+      <button class="btn btn-gold" id="wheel-apply-btn">Applica punti</button>`;
+    const btn = $('wheel-apply-btn');
+    if (btn) btn.addEventListener('click', () => {
+      socket.emit('admin:wheel:applyPoints', { teamId: $('wheel-apply-team').value, points: seg.points });
+    });
+  }
+
+  function renderAll() {
+    renderQuestionBank();
+    renderControl();
+    renderTeams();
+    renderPlayers();
+    if (pub) renderApplyWheelRow();
+  }
+})();

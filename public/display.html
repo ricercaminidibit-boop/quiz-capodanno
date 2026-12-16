@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quiz di Capodanno - Schermo</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ctext y=%27.9em%27 font-size=%2790%27%3E%F0%9F%8E%89%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/display.css">
+</head>
+<body>
+<canvas id="fireworks-canvas"></canvas>
+<canvas id="confetti-canvas"></canvas>
+
+<div id="unlock-overlay">
+  <div class="card" style="text-align:center;">
+    <h2>🔊 Attiva audio e animazioni</h2>
+    <p class="muted">Tocca per avviare lo schermo di gioco.</p>
+    <button id="unlock-btn" class="btn btn-gold btn-lg">Avvia schermo ✨</button>
+  </div>
+</div>
+
+<div id="stage">
+  <header id="game-header">
+    <h1 id="game-title" class="title-xl">🎉 Quiz di Capodanno 🥂</h1>
+    <div id="qr-join" class="row" style="justify-content:center; gap:16px;"></div>
+  </header>
+
+  <!-- LOBBY -->
+  <section id="lobby-view" class="stage-view">
+    <p class="muted" style="text-align:center; font-size:1.3rem;">In attesa che il conduttore inizi... Iscrivetevi dal telefono!</p>
+  </section>
+
+  <!-- QUESTION -->
+  <section id="question-view" class="stage-view" style="display:none;">
+    <div id="question-type-badge" class="chip" style="margin:0 auto 14px; display:none;"></div>
+    <h2 id="question-text" class="q-text"></h2>
+
+    <div id="image-wrap" style="display:none;">
+      <img id="question-image" alt="">
+    </div>
+
+    <div id="song-wrap" style="display:none;">
+      <div id="vinyl" class="vinyl">💿</div>
+      <p class="muted">La canzone sta suonando... indovina titolo o artista!</p>
+    </div>
+
+    <div id="buzz-banner" class="buzz-banner" style="display:none;">
+      <span id="buzz-banner-text"></span>
+    </div>
+
+    <div id="excluded-row" class="row" style="justify-content:center; margin-top:10px;"></div>
+
+    <div id="answer-banner" class="answer-banner" style="display:none;">
+      <span id="answer-text"></span>
+    </div>
+  </section>
+
+  <!-- WHEEL -->
+  <section id="wheel-view" class="stage-view" style="display:none;">
+    <h2 style="text-align:center;">🎡 La Ruota della Fortuna!</h2>
+    <canvas id="wheel-canvas" width="520" height="520"></canvas>
+    <h2 id="wheel-result" class="title-xl" style="display:none; margin-top:14px;"></h2>
+  </section>
+
+  <footer id="scoreboard"></footer>
+</div>
+
+<audio id="song-audio" preload="auto"></audio>
+
+<script src="/socket.io/socket.io.js"></script>
+<script src="/js/effects.js"></script>
+<script src="/js/display.js"></script>
+</body>
+</html>
