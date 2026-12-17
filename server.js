@@ -404,8 +404,14 @@ io.on('connection', (socket) => {
 
   onAdmin('admin:team:delete', ({ teamId } = {}) => {
     db.get('teams').remove({ id: teamId }).write();
+    db.get('players').remove({ teamId }).write();
     round.buzzOrder = round.buzzOrder.filter(b => b.teamId !== teamId);
     round.excludedTeams = round.excludedTeams.filter(id => id !== teamId);
+    broadcastAll();
+  });
+
+  onAdmin('admin:player:delete', ({ playerId } = {}) => {
+    db.get('players').remove({ id: playerId }).write();
     broadcastAll();
   });
 

@@ -385,9 +385,15 @@
       return `<div class="row" style="padding:4px 0;">
         <span class="${p.online ? 'online-dot' : 'offline-dot'}"></span>
         <strong>${escapeHtml(p.name)}</strong>
-        <span class="muted">${team ? '— ' + escapeHtml(team.name) : ''}</span>
+        <span class="muted">${team ? '— ' + escapeHtml(team.name) : '— (senza squadra)'}</span>
+        <button class="btn btn-red" style="padding:6px 14px;margin-left:auto;" data-del-player="${p.id}">Rimuovi</button>
       </div>`;
     }).join('');
+    el.querySelectorAll('[data-del-player]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (confirm('Rimuovere questo partecipante?')) socket.emit('admin:player:delete', { playerId: btn.dataset.delPlayer });
+      });
+    });
   }
 
   // ---------- Wheel tab ----------
