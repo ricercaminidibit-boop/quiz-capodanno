@@ -17,6 +17,31 @@
     document.querySelector(`.tab-btn[data-tab="${name}"]`).click();
   }
 
+  // ---------- Auth ----------
+  let adminPassword = sessionStorage.getItem('nye_admin_pw') || '';
+  let authAttempted = !!adminPassword;
+  function showAuthOverlay(showError) {
+    $('auth-overlay').style.display = 'flex';
+    $('main-container').style.display = 'none';
+    $('auth-error').style.display = showError && authAttempted ? '' : 'none';
+    $('auth-password-input').focus();
+  }
+  function hideAuthOverlay() {
+    $('auth-overlay').style.display = 'none';
+    $('main-container').style.display = '';
+  }
+  function submitAuth() {
+    authAttempted = true;
+    adminPassword = $('auth-password-input').value;
+    sessionStorage.setItem('nye_admin_pw', adminPassword);
+    socket.emit('hello', { role: 'admin', adminPassword });
+  }
+  $('auth-submit-btn').addEventListener('click', submitAuth);
+  $('auth-password-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') submitAuth(); });
+  function adminHeaders(extra) {
+    return { ...(adminPassword ? { 'x-admin-password': adminPassword } : {}), ...extra };
+  }
+
   // ---------- Socket ----------
   const socket = io();
   let pub = null;
@@ -29,7 +54,7 @@
   let timeLimitInit = false;
 
   socket.on('connect', () => {
-    socket.emit('hello', { role: 'admin' });
+    socket.emit('hello', { role: 'admin', adminPassword });
     $('conn-dot').textContent = '● online';
     $('conn-dot').style.background = '#1b5e20';
   });
@@ -37,6 +62,7 @@
     $('conn-dot').textContent = '● offline';
     $('conn-dot').style.background = '#333';
   });
+  socket.on('admin:authError', () => showAuthOverlay(true));
 
   socket.on('state:public', (state) => {
     pub = state;
@@ -48,6 +74,7 @@
   });
   socket.on('state:admin', (state) => {
     adm = state;
+    hideAuthOverlay();
     renderAll();
   });
   socket.on('fx:wheelResult', (d) => {
@@ -409,6 +436,52 @@
       socket.emit('admin:wheel:applyPoints', { teamId: $('wheel-apply-team').value, points: seg.points });
     });
   }
+
+  // ---------- Full backup / restore ----------
+  $('backup-export-btn').addEventListener('click', async () => {
+    try {
+      const res = await fetch('/api/backup', { headers: adminHeaders() });
+      if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e.error || 'Errore nel backup'); }
+      const data = await res.json();
+      const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+      a.href = url;
+      a.download = `backup-quiz-capodanno-${stamp}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      alert('Errore: ' + err.message);
+    }
+  });
+
+  $('backup-import-btn').addEventListener('click', () => $('backup-import-file').click());
+  $('backup-import-file').addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    if (!confirm('Il ripristino sovrascrive squadre, punteggi, domande, immagini/canzoni e ruota attuali. Continuare?')) {
+      $('backup-import-file').value = '';
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        const data = JSON.parse(reader.result);
+        const res = await fetch('/api/restore', {
+          method: 'POST',
+          headers: adminHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify(data)
+        });
+        if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e.error || 'Errore nel ripristino'); }
+        alert('Backup ripristinato con successo!');
+      } catch (err) {
+        alert('Errore: ' + err.message);
+      }
+      $('backup-import-file').value = '';
+    };
+    reader.readAsText(file);
+  });
 
   // ---------- Midnight countdown tab ----------
   $('midnight-start-btn').addEventListener('click', () => {

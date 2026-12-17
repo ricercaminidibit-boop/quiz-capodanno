@@ -10,8 +10,18 @@ const db = require('./lib/db');
 const { getLanAddresses } = require('./lib/network');
 
 const PORT = process.env.PORT || 3000;
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
+const PUBLIC_URL = (process.env.PUBLIC_URL || '').replace(/\/+$/, '');
 const UPLOAD_DIR = path.join(__dirname, 'uploads');
 if (!fs.existsSync(UPLOAD_DIR)) fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+
+function checkAdminAuth(req, res) {
+  if (!ADMIN_PASSWORD) return true;
+  const supplied = req.get('x-admin-password') || req.query.password || '';
+  if (supplied === ADMIN_PASSWORD) return true;
+  res.status(401).json({ error: 'Password conduttore non valida' });
+  return false;
+}
 
 const app = express();
 const server = http.createServer(app);
@@ -93,9 +103,55 @@ app.delete('/api/assets/:id', (req, res) => {
   broadcastAdmin();
 });
 
+// ---------- Full backup / restore (safety net for hosts with ephemeral disks) ----------
+app.get('/api/backup', (req, res) => {
+  if (!checkAdminAuth(req, res)) return;
+  const assets = db.get('assets').value();
+  const assetsWithData = assets.map(a => {
+    const filePath = path.join(UPLOAD_DIR, a.filename);
+    let dataBase64 = null;
+    try { dataBase64 = fs.readFileSync(filePath).toString('base64'); } catch (e) {}
+    return { ...a, dataBase64 };
+  });
+  res.json({
+    version: 1,
+    exportedAt: Date.now(),
+    teams: db.get('teams').value(),
+    players: db.get('players').value(),
+    questions: db.get('questions').value(),
+    wheel: db.get('wheel').value(),
+    settings: db.get('settings').value(),
+    assets: assetsWithData
+  });
+});
+
+app.post('/api/restore', express.json({ limit: '60mb' }), (req, res) => {
+  if (!checkAdminAuth(req, res)) return;
+  const b = req.body || {};
+  try {
+    if (Array.isArray(b.assets)) {
+      for (const a of b.assets) {
+        if (!a.filename || !a.dataBase64) continue;
+        fs.writeFileSync(path.join(UPLOAD_DIR, a.filename), Buffer.from(a.dataBase64, 'base64'));
+      }
+      db.set('assets', b.assets.map(({ dataBase64, ...rest }) => rest)).write();
+    }
+    if (Array.isArray(b.teams)) db.set('teams', b.teams).write();
+    if (Array.isArray(b.players)) db.set('players', b.players).write();
+    if (Array.isArray(b.questions)) db.set('questions', b.questions).write();
+    if (b.wheel && Array.isArray(b.wheel.segments)) db.set('wheel', b.wheel).write();
+    if (b.settings) db.set('settings', b.settings).write();
+    round = freshRound();
+    res.json({ ok: true });
+    broadcastAll();
+  } catch (e) {
+    res.status(400).json({ error: 'Backup non valido: ' + e.message });
+  }
+});
+
 // ---------- Network / QR helpers ----------
 app.get('/api/network', (req, res) => {
-  res.json({ addresses: getLanAddresses(), port: PORT });
+  res.json({ addresses: getLanAddresses(), port: PORT, publicUrl: PUBLIC_URL || null });
 });
 
 app.get('/api/qrcode', async (req, res) => {
@@ -222,10 +278,24 @@ function markWrong(teamId, isTimeout) {
 io.on('connection', (socket) => {
   socket.join('game');
 
-  socket.on('hello', ({ role, playerId, name } = {}) => {
+  function onAdmin(event, handler) {
+    socket.on(event, (payload) => {
+      if (!socket.data.isAdmin) return;
+      handler(payload);
+    });
+  }
+
+  socket.on('hello', ({ role, playerId, name, adminPassword } = {}) => {
     socket.data.role = role;
 
-    if (role === 'admin') socket.join('admins');
+    if (role === 'admin') {
+      if (ADMIN_PASSWORD && adminPassword !== ADMIN_PASSWORD) {
+        socket.emit('admin:authError');
+        return;
+      }
+      socket.data.isAdmin = true;
+      socket.join('admins');
+    }
     if (role === 'display') socket.join('displays');
 
     if (role === 'player') {
@@ -318,7 +388,7 @@ io.on('connection', (socket) => {
   });
 
   // ---------- Admin: teams ----------
-  socket.on('admin:team:create', ({ name, color } = {}) => {
+  onAdmin('admin:team:create', ({ name, color } = {}) => {
     name = String(name || '').trim().slice(0, 30);
     if (!name) return;
     const team = {
@@ -332,21 +402,21 @@ io.on('connection', (socket) => {
     broadcastAll();
   });
 
-  socket.on('admin:team:delete', ({ teamId } = {}) => {
+  onAdmin('admin:team:delete', ({ teamId } = {}) => {
     db.get('teams').remove({ id: teamId }).write();
     round.buzzOrder = round.buzzOrder.filter(b => b.teamId !== teamId);
     round.excludedTeams = round.excludedTeams.filter(id => id !== teamId);
     broadcastAll();
   });
 
-  socket.on('admin:team:score', ({ teamId, delta } = {}) => {
+  onAdmin('admin:team:score', ({ teamId, delta } = {}) => {
     const team = findTeam(teamId);
     if (!team) return;
     db.get('teams').find({ id: teamId }).assign({ score: (team.score || 0) + Number(delta || 0) }).write();
     broadcastAll();
   });
 
-  socket.on('admin:team:rename', ({ teamId, name } = {}) => {
+  onAdmin('admin:team:rename', ({ teamId, name } = {}) => {
     name = String(name || '').trim().slice(0, 30);
     if (!name) return;
     db.get('teams').find({ id: teamId }).assign({ name }).write();
@@ -354,7 +424,7 @@ io.on('connection', (socket) => {
   });
 
   // ---------- Admin: questions ----------
-  socket.on('admin:question:add', (q = {}) => {
+  onAdmin('admin:question:add', (q = {}) => {
     const question = {
       id: nanoid(10),
       type: ['classic', 'song', 'image'].includes(q.type) ? q.type : 'classic',
@@ -369,7 +439,7 @@ io.on('connection', (socket) => {
     broadcastAdmin();
   });
 
-  socket.on('admin:question:update', ({ id, ...fields } = {}) => {
+  onAdmin('admin:question:update', ({ id, ...fields } = {}) => {
     if (!id) return;
     const allowed = ['type', 'text', 'answer', 'points', 'imageAssetUrl', 'audioAssetUrl'];
     const patch = {};
@@ -379,7 +449,7 @@ io.on('connection', (socket) => {
     if (round.currentQuestionId === id) broadcastPublic();
   });
 
-  socket.on('admin:question:delete', ({ id } = {}) => {
+  onAdmin('admin:question:delete', ({ id } = {}) => {
     db.get('questions').remove({ id }).write();
     if (round.currentQuestionId === id) {
       round = freshRound();
@@ -388,7 +458,7 @@ io.on('connection', (socket) => {
     broadcastAdmin();
   });
 
-  socket.on('admin:question:select', ({ id } = {}) => {
+  onAdmin('admin:question:select', ({ id } = {}) => {
     const q = db.get('questions').find({ id }).value();
     if (!q) return;
     round = freshRound();
@@ -398,15 +468,15 @@ io.on('connection', (socket) => {
   });
 
   // ---------- Admin: buzzer / round flow ----------
-  socket.on('admin:buzzer:open', () => {
+  onAdmin('admin:buzzer:open', () => {
     round.buzzerOpen = true;
     broadcastPublic();
   });
-  socket.on('admin:buzzer:close', () => {
+  onAdmin('admin:buzzer:close', () => {
     round.buzzerOpen = false;
     broadcastPublic();
   });
-  socket.on('admin:buzzer:reset', () => {
+  onAdmin('admin:buzzer:reset', () => {
     round.buzzOrder = [];
     round.excludedTeams = [];
     round.buzzerOpen = false;
@@ -414,7 +484,7 @@ io.on('connection', (socket) => {
     broadcastPublic();
   });
 
-  socket.on('admin:answer:correct', ({ teamId } = {}) => {
+  onAdmin('admin:answer:correct', ({ teamId } = {}) => {
     const q = currentQuestion();
     const team = findTeam(teamId);
     if (!team) return;
@@ -428,11 +498,11 @@ io.on('connection', (socket) => {
     io.to('game').emit('fx:correct', { teamId, teamName: team.name, color: team.color, points });
   });
 
-  socket.on('admin:answer:wrong', ({ teamId } = {}) => {
+  onAdmin('admin:answer:wrong', ({ teamId } = {}) => {
     markWrong(teamId, false);
   });
 
-  socket.on('admin:answer:reveal', () => {
+  onAdmin('admin:answer:reveal', () => {
     clearAnswerTimer();
     round.revealed = true;
     round.phase = 'reveal';
@@ -440,33 +510,33 @@ io.on('connection', (socket) => {
     broadcastPublic();
   });
 
-  socket.on('admin:phase:lobby', () => {
+  onAdmin('admin:phase:lobby', () => {
     round = freshRound();
     broadcastAll();
   });
 
-  socket.on('admin:image:revealStep', ({ step } = {}) => {
+  onAdmin('admin:image:revealStep', ({ step } = {}) => {
     round.imageRevealStep = Math.max(0, Math.min(5, Number(step) || 0));
     broadcastPublic();
   });
 
-  socket.on('admin:song:play', () => {
+  onAdmin('admin:song:play', () => {
     round.songPlaying = true;
     round.songToken = round.songToken || nanoid(6);
     broadcastPublic();
   });
-  socket.on('admin:song:pause', () => {
+  onAdmin('admin:song:pause', () => {
     round.songPlaying = false;
     broadcastPublic();
   });
-  socket.on('admin:song:stop', () => {
+  onAdmin('admin:song:stop', () => {
     round.songPlaying = false;
     round.songToken = nanoid(6);
     broadcastPublic();
   });
 
   // ---------- Admin: wheel ----------
-  socket.on('admin:wheel:update', ({ segments } = {}) => {
+  onAdmin('admin:wheel:update', ({ segments } = {}) => {
     if (!Array.isArray(segments) || !segments.length) return;
     const clean = segments.slice(0, 16).map((s, i) => ({
       id: s.id || nanoid(6),
@@ -478,7 +548,7 @@ io.on('connection', (socket) => {
     broadcastAll();
   });
 
-  socket.on('admin:wheel:spin', () => {
+  onAdmin('admin:wheel:spin', () => {
     const segments = db.get('wheel.segments').value();
     if (!segments.length) return;
     const resultIndex = Math.floor(Math.random() * segments.length);
@@ -491,7 +561,7 @@ io.on('connection', (socket) => {
     }, 5200);
   });
 
-  socket.on('admin:wheel:applyPoints', ({ teamId, points } = {}) => {
+  onAdmin('admin:wheel:applyPoints', ({ teamId, points } = {}) => {
     const team = findTeam(teamId);
     if (!team) return;
     db.get('teams').find({ id: teamId }).assign({ score: (team.score || 0) + Number(points || 0) }).write();
@@ -499,12 +569,12 @@ io.on('connection', (socket) => {
   });
 
   // ---------- Admin: game ----------
-  socket.on('admin:game:resetScores', () => {
+  onAdmin('admin:game:resetScores', () => {
     db.get('teams').value().forEach(t => db.get('teams').find({ id: t.id }).assign({ score: 0 }).write());
     broadcastAll();
   });
 
-  socket.on('admin:settings:update', ({ title, answerTimeLimit } = {}) => {
+  onAdmin('admin:settings:update', ({ title, answerTimeLimit } = {}) => {
     if (title) db.set('settings.title', String(title).slice(0, 60)).write();
     if (answerTimeLimit !== undefined) {
       const n = Math.max(0, Math.min(300, Number(answerTimeLimit) || 0));
@@ -514,29 +584,29 @@ io.on('connection', (socket) => {
   });
 
   // ---------- Admin: midnight countdown ----------
-  socket.on('admin:countdown:start', ({ targetTime } = {}) => {
+  onAdmin('admin:countdown:start', ({ targetTime } = {}) => {
     const t = Number(targetTime);
     if (!Number.isFinite(t)) return;
     countdown = { active: true, targetTime: t, token: nanoid(6) };
     broadcastPublic();
   });
-  socket.on('admin:countdown:stop', () => {
+  onAdmin('admin:countdown:stop', () => {
     countdown = { active: false, targetTime: null, token: null };
     broadcastPublic();
   });
 
   // ---------- Admin: final podium ----------
-  socket.on('admin:podium:show', () => {
+  onAdmin('admin:podium:show', () => {
     podiumVisible = true;
     broadcastPublic();
   });
-  socket.on('admin:podium:hide', () => {
+  onAdmin('admin:podium:hide', () => {
     podiumVisible = false;
     broadcastPublic();
   });
 
   // ---------- Admin: bulk question import ----------
-  socket.on('admin:question:bulkAdd', ({ questions } = {}) => {
+  onAdmin('admin:question:bulkAdd', ({ questions } = {}) => {
     if (!Array.isArray(questions) || !questions.length) return;
     const toAdd = questions.slice(0, 200).map(q => ({
       id: nanoid(10),
@@ -570,5 +640,7 @@ server.listen(PORT, () => {
     console.log(' Nessun indirizzo di rete locale trovato: controlla la connessione WiFi.');
   }
   console.log(` Su questo computer: http://localhost:${PORT}`);
+  if (PUBLIC_URL) console.log(` URL pubblico: ${PUBLIC_URL}`);
+  console.log(ADMIN_PASSWORD ? ' Pannello conduttore protetto da password.' : ' ATTENZIONE: pannello conduttore SENZA password (imposta ADMIN_PASSWORD se il sito è pubblico).');
   console.log('========================================');
 });

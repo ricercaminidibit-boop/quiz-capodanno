@@ -9,7 +9,17 @@
 <link rel="stylesheet" href="/css/admin.css">
 </head>
 <body>
-<div class="container" style="max-width:980px;">
+<div id="auth-overlay" style="position:fixed; inset:0; z-index:200; display:flex; align-items:center; justify-content:center; background:rgba(2,4,12,0.92);">
+  <div class="card" style="max-width:360px; text-align:center;">
+    <h2 style="margin-top:0;">🔒 Accesso Conduttore</h2>
+    <p class="muted">Questo pannello controlla l'intero gioco: inserisci la password del conduttore.</p>
+    <input type="password" id="auth-password-input" placeholder="Password" autofocus>
+    <button id="auth-submit-btn" class="btn btn-gold btn-block" style="margin-top:12px;">Entra</button>
+    <p id="auth-error" class="muted" style="color:#ff8a8a; display:none; margin-top:10px;">Password errata, riprova.</p>
+  </div>
+</div>
+
+<div class="container" id="main-container" style="max-width:980px; display:none;">
   <div class="row" style="justify-content:space-between;">
     <h1 style="margin:0;">🎛️ Pannello Conduttore</h1>
     <span id="conn-dot" class="chip" style="background:#333;">● offline</span>
@@ -67,6 +77,16 @@
       </div>
 
       <div id="buzz-order-list" style="margin-top:16px;"></div>
+    </div>
+
+    <div class="card" style="margin-top:16px;">
+      <h3>💾 Backup di sicurezza</h3>
+      <p class="muted">Scarica un backup completo (squadre, punteggi, domande, immagini e canzoni) e ricaricalo in caso di problemi col server. Utile soprattutto se il sito gira online.</p>
+      <div class="row">
+        <button id="backup-export-btn" class="btn btn-gold">⬇️ Scarica backup completo</button>
+        <button id="backup-import-btn" class="btn">⬆️ Ripristina da backup</button>
+        <input type="file" id="backup-import-file" accept="application/json" style="display:none;">
+      </div>
     </div>
   </div>
 

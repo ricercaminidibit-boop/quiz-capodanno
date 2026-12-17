@@ -2,7 +2,9 @@
 
 Un gioco a quiz in stile "Sarabanda" per la serata di Capodanno: buzzer in tempo reale dal telefono, schermo grande con domande e animazioni, ruota della fortuna, domande con immagini e canzoni, punteggi di squadra in diretta.
 
-Gira interamente **in locale sul tuo computer**, senza bisogno di internet durante la festa (basta la rete WiFi di casa) e senza che nessuno debba creare un account.
+Non serve mai creare un account: né a te né agli ospiti. Puoi usarlo in due modi:
+- **In locale sul tuo computer** (capitoli 1-6 qui sotto): nessun bisogno di internet durante la festa, basta la rete WiFi di casa.
+- **Online su un hosting gratuito** (capitolo 7): un link vero, raggiungibile da chiunque anche senza essere sulla stessa rete WiFi.
 
 ## 1. Requisiti
 
@@ -78,5 +80,39 @@ Tutti i dispositivi (il tuo computer, lo schermo/TV, i telefoni degli ospiti) **
 - Se il gioco rallenta con molti ospiti connessi, chiudi altre app pesanti sul computer che fa da server.
 - I punteggi e le domande vengono salvati automaticamente in `data/db.json`: anche se riavvii il server a metà serata, non perdi nulla.
 - Se uno smartphone non si collega, controlla che sia sulla **stessa rete WiFi** del computer (non 4G/5G) e riprova a scansionare il QR.
+
+## 7. Metterlo online gratis (opzionale)
+
+Se vuoi un link vero, sempre raggiungibile da internet (utile se qualche ospite non è sulla tua rete WiFi, o se vuoi giocare da remoto), puoi ospitarlo gratis su **Render.com**. Serve solo un account GitHub (quello dove ti ho già pubblicato il codice) e un account Render — entrambi gratuiti.
+
+**Avviso sul piano gratuito**: Render può riavviare il servizio da solo se resta inattivo per un po'. Un riavvio pulisce il disco e farebbe perdere punteggi/domande/immagini caricate. Per questo ho aggiunto una funzione di **Backup di sicurezza** (vedi sotto): scarica un backup completo ogni tanto durante la preparazione e tienilo pronto, così in caso di problemi lo ripristini in pochi secondi. Se preferisci zero rischi, l'uso in locale (capitoli 1-6) resta sempre la soluzione più affidabile.
+
+### 7.1 Creare il servizio su Render
+
+1. Vai su [render.com](https://render.com) e crea un account gratuito (puoi registrarti con GitHub).
+2. Nella dashboard premi **New +** → **Web Service**.
+3. Collega il tuo account GitHub e scegli il repository `quiz-capodanno`.
+4. Imposta:
+   - **Build Command**: `npm install`
+   - **Start Command**: `npm start`
+   - **Instance Type**: Free
+5. Prima di confermare, apri **Advanced** → **Environment Variables** e aggiungi:
+   - `ADMIN_PASSWORD` = una password a tua scelta (es. `Capodanno2027!`) — **protegge il Pannello Conduttore**, così solo tu puoi controllare il gioco anche se il link è pubblico.
+6. Premi **Create Web Service** e aspetta che il deploy finisca (qualche minuto). Render ti darà un indirizzo tipo `https://quiz-capodanno-xxxx.onrender.com`.
+7. Torna in **Environment Variables**, aggiungi una seconda variabile:
+   - `PUBLIC_URL` = l'indirizzo che ti ha dato Render (es. `https://quiz-capodanno-xxxx.onrender.com`, **senza** la barra finale).
+8. Salva: Render farà un redeploy automatico. Da questo momento i QR code e i link mostrati nel sito puntano all'indirizzo pubblico invece che alla rete locale.
+
+### 7.2 Usarlo il giorno della festa
+
+- Apri `https://quiz-capodanno-xxxx.onrender.com` da qualunque dispositivo: funziona anche in 4G/5G, non serve più la stessa rete WiFi.
+- Il **Pannello Conduttore** (`/admin`) ora chiede la password che hai impostato in `ADMIN_PASSWORD`: inseriscila una volta, resta valida per tutta la sessione del browser.
+- **Prima della festa**, apri il Pannello Conduttore, tab "Controllo", e premi **"⬇️ Scarica backup completo"** una volta che hai caricato tutte le domande/immagini/canzoni: tieni il file al sicuro (es. sul telefono).
+- **Se qualcosa va storto** durante la festa (punteggi o domande spariti dopo un riavvio), vai sempre nel tab "Controllo" → **"⬆️ Ripristina da backup"**, scegli il file scaricato: tutto torna come prima in pochi secondi.
+- Il piano gratuito di Render si "addormenta" dopo 15 minuti senza richieste e il primo accesso successivo può richiedere 30-60 secondi per svegliarsi: aprilo tu qualche minuto prima che arrivino gli ospiti.
+
+### 7.3 Tornare al solo uso locale
+
+Se preferisci evitare del tutto il rischio del piano gratuito, nessun problema: ignora questo capitolo e usa il sito in locale come descritto nei capitoli 1-6. Puoi anche fare entrambe le cose (provarlo online, ma tenere il computer locale pronto come piano B).
 
 Buon Capodanno! 🥂🎆

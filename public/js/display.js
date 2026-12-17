@@ -84,9 +84,8 @@
   }
 
   // QR code for players to join
-  fetch('/api/network').then(r => r.json()).then(({ addresses, port }) => {
-    const addr = addresses[0] || location.hostname;
-    const url = `http://${addr}:${port}/player`;
+  fetch('/api/network').then(r => r.json()).then(({ addresses, port, publicUrl }) => {
+    const url = publicUrl ? `${publicUrl}/player` : `http://${addresses[0] || location.hostname}:${port}/player`;
     qrJoin.innerHTML = `<img src="/api/qrcode?text=${encodeURIComponent(url)}" width="110" height="110" alt="QR">
       <div style="text-align:left;"><div class="muted" style="font-size:0.95rem;">Scansiona per entrare</div><code class="url" style="font-size:0.8rem;">${url}</code></div>`;
   }).catch(() => {});

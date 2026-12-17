@@ -41,7 +41,7 @@
 
   <div class="card" style="margin-top:28px;">
     <h3>📲 Fai entrare i tuoi ospiti</h3>
-    <p class="muted">Fai scansionare questo QR code, oppure fai digitare l'indirizzo qui sotto sul browser del telefono. Devono essere collegati alla <strong>stessa rete WiFi</strong> di questo computer.</p>
+    <p class="muted" id="qr-hint">Fai scansionare questo QR code, oppure fai digitare l'indirizzo qui sotto sul browser del telefono. Devono essere collegati alla <strong>stessa rete WiFi</strong> di questo computer.</p>
     <div class="qr-wrap" id="qr-wrap">
       <span class="muted">Generazione QR code...</span>
     </div>
@@ -52,9 +52,18 @@
 <script>
   startFireworks(document.getElementById('fireworks-canvas'), { density: 0.6 });
 
-  fetch('/api/network').then(r => r.json()).then(({ addresses, port }) => {
+  fetch('/api/network').then(r => r.json()).then(({ addresses, port, publicUrl }) => {
     const wrap = document.getElementById('qr-wrap');
     wrap.innerHTML = '';
+    if (publicUrl) {
+      document.getElementById('qr-hint').innerHTML = 'Fai scansionare questo QR code, oppure fai digitare l\'indirizzo qui sotto: funziona da qualsiasi rete, anche in 4G/5G.';
+      const url = `${publicUrl}/player`;
+      wrap.innerHTML = `
+        <img src="/api/qrcode?text=${encodeURIComponent(url)}" width="220" height="220" alt="QR code">
+        <code class="url">${url}</code>
+      `;
+      return;
+    }
     const list = addresses.length ? addresses : [location.hostname];
     list.forEach(addr => {
       const url = `http://${addr}:${port}/player`;
