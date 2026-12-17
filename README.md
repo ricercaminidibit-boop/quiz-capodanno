@@ -125,6 +125,18 @@ Se vuoi un link vero, sempre raggiungibile da internet (utile se qualche ospite 
 
 Se preferisci evitare del tutto il rischio del piano gratuito, nessun problema: ignora questo capitolo e usa il sito in locale come descritto nei capitoli 1-6. Puoi anche fare entrambe le cose (provarlo online, ma tenere il computer locale pronto come piano B).
 
+### 7.4 Provare il sito online con tanti partecipanti insieme
+
+Prima della festa puoi verificare che il sito regga bene con tanti ospiti connessi insieme. Nella cartella del progetto sul tuo Mac (quella dove hai fatto `git clone`/`npm install`):
+
+```bash
+node load-test.js https://quiz-capodanno-xxxx.onrender.com LaTuaAdminPassword 40
+```
+
+(sostituisci l'indirizzo con il tuo, la password con quella di `ADMIN_PASSWORD`, e `40` con quante persone vuoi simulare). Lo script crea squadre e partecipanti finti, li fa collegare tutti insieme e premere il buzzer nello stesso istante, controlla che il server risponda bene, poi **cancella da solo** tutto ciò che ha creato: non lascia residui nei tuoi dati veri.
+
+⚠️ **Prima di lanciarlo, scarica comunque un backup** dal Pannello Conduttore (tab Controllo → "⬇️ Scarica backup completo") come rete di sicurezza — lo script pulisce dopo di sé, ma un backup fresco costa 10 secondi e ti mette al riparo da qualunque imprevisto.
+
 ## 8. Ricevere aggiornamenti futuri
 
 Se in futuro vengono fatte altre modifiche al codice (pubblicate su GitHub), la tua copia **online su Render** si aggiorna da sola in automatico ad ogni push. La tua copia **in locale sul Mac**, invece, va aggiornata a mano: nella cartella del progetto lancia
