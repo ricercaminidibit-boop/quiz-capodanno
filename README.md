@@ -47,6 +47,16 @@ Tutti i dispositivi (il tuo computer, lo schermo/TV, i telefoni degli ospiti) **
 3. **Pannello conduttore**: sul tuo telefono o tablet, apri "Pannello Conduttore" (`/admin`). È la postazione da cui gestisci tutto il gioco.
 4. **Partecipanti**: fai scansionare agli ospiti il QR code mostrato nella pagina principale o sullo schermo grande (oppure fagli digitare l'indirizzo `/player`). Ogni ospite inserisce il proprio nome e sceglie/crea una squadra.
 
+### 4.1 Installarlo come app (facoltativo, consigliato)
+
+Ogni pagina può essere "installata" come una vera app, senza passare da App Store/Play Store:
+
+- **Sul telefono di un ospite**, dopo aver aperto la pagina `/player`: su Android, Chrome mostra un banner "Aggiungi a schermata Home" (o menu ⋮ → "Installa app"); su iPhone, dal menu Condividi di Safari scegli "Aggiungi alla schermata Home". Da quel momento hanno un'icona come un'app vera, che si apre a schermo intero.
+- **Sul tuo telefono/tablet**, fai lo stesso con `/admin` per avere il pannello conduttore a portata di tocco.
+- **Sul computer/TV collegato allo schermo grande**, apri `/display` e installala allo stesso modo (su Chrome desktop: icona di installazione nella barra degli indirizzi), oppure lascia semplicemente la pagina a schermo intero nel browser (F11 su Windows/Linux, Cmd+Ctrl+F su Mac).
+
+Non è obbligatorio: funziona perfettamente anche solo aprendo i link nel browser.
+
 ## 5. Come si gioca (dal Pannello Conduttore)
 
 **Tab "Domande"**: prepara in anticipo la tua banca di domande.
@@ -114,5 +124,16 @@ Se vuoi un link vero, sempre raggiungibile da internet (utile se qualche ospite 
 ### 7.3 Tornare al solo uso locale
 
 Se preferisci evitare del tutto il rischio del piano gratuito, nessun problema: ignora questo capitolo e usa il sito in locale come descritto nei capitoli 1-6. Puoi anche fare entrambe le cose (provarlo online, ma tenere il computer locale pronto come piano B).
+
+## 8. Ricevere aggiornamenti futuri
+
+Se in futuro vengono fatte altre modifiche al codice (pubblicate su GitHub), la tua copia **online su Render** si aggiorna da sola in automatico ad ogni push. La tua copia **in locale sul Mac**, invece, va aggiornata a mano: nella cartella del progetto lancia
+
+```bash
+git pull
+npm install
+```
+
+Il secondo comando serve solo quando cambiano le librerie usate (raro); il primo va sempre dato per scaricare le ultime modifiche. Se il server era avviato, fermalo (`Ctrl+C` nel terminale) e rilancialo con `npm start` dopo l'aggiornamento.
 
 Buon Capodanno! 🥂🎆

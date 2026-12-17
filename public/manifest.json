@@ -1,0 +1,16 @@
+{
+  "name": "Quiz di Capodanno",
+  "short_name": "Quiz Capodanno",
+  "description": "Quiz di Capodanno in stile Sarabanda: buzzer, squadre, ruota della fortuna.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#050a1a",
+  "theme_color": "#f5c542",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
