@@ -831,4 +831,7 @@
     });
     draw();
   }
+
+  // Tiene sveglio il server (evita lo spegnimento per inattività dei piani hosting gratuiti)
+  setInterval(() => { fetch('/api/keepalive').catch(() => {}); }, 5 * 60 * 1000);
 })();

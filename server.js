@@ -160,6 +160,10 @@ app.get('/api/network', (req, res) => {
   res.json({ addresses: getLanAddresses(), port: PORT, publicUrl: PUBLIC_URL || null });
 });
 
+app.get('/api/keepalive', (req, res) => {
+  res.json({ ok: true, ts: Date.now() });
+});
+
 app.get('/api/qrcode', async (req, res) => {
   const text = String(req.query.text || '');
   if (!text) return res.status(400).end();
