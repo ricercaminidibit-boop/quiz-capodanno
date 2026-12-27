@@ -185,8 +185,11 @@ const CATEGORIES = [
   { key: 'cg', label: 'Cultura Generale', color: '#ffcf9e', emoji: '🧠' },
   { key: 'musica', label: 'Musica', color: '#f6b4d6', emoji: '🎵' },
   { key: 'logica', label: 'Logica', color: '#c9aef0', emoji: '🧩' },
-  { key: 'scienza', label: 'Scienza', color: '#a3c9f2', emoji: '🔬' }
+  { key: 'scienza', label: 'Scienza', color: '#a3c9f2', emoji: '🔬' },
+  { key: 'opera', label: "Riconosci l'opera", color: '#9fe0c7', emoji: '🖼️' }
 ];
+// Categorie giocate col buzzer classico (canzoni/quadri), non con domande a risposta multipla/aperta della ruota
+const BUZZER_CATEGORIES = new Set(['musica', 'opera']);
 const CATEGORY_TIME_LIMIT_SEC = { logica: 180 };
 const DEFAULT_CATEGORY_TIME_SEC = 90;
 
@@ -291,7 +294,10 @@ function catPublicState() {
     timeLimitMs: catRound.categoryKey ? categoryTimeLimitMs(catRound.categoryKey) : null,
     songPlaying: catRound.songPlaying,
     songToken: catRound.songToken,
-    fiftyFifty: catRound.fiftyFifty
+    fiftyFifty: catRound.fiftyFifty,
+    isBuzzerCategory: BUZZER_CATEGORIES.has(catRound.categoryKey),
+    pendingBuzzerCategory: db.get('categoryGame.pendingCategory').value() || null,
+    visibility: catRound.visibility
   };
 }
 
@@ -429,19 +435,21 @@ function applyStreakUpdate(teamId, correct) {
     if (newStreak === 3) io.to('game').emit('fx:bonusUnlocked', { teamId, teamName: team.name, color: team.color, bonusType: 'fiftyfifty' });
   } else {
     const newWrongStreak = (team.wrongStreak || 0) + 1;
-    db.get('teams').find({ id: teamId }).assign({ wrongStreak: newWrongStreak, correctStreak: 0 }).write();
-    if (newWrongStreak === 5) {
-      db.get('teams').find({ id: teamId }).assign({ wrongStreak: 0 }).write();
-      triggerScarsissima(teamId);
+    const patch = { wrongStreak: newWrongStreak, correctStreak: 0 };
+    if (newWrongStreak >= 5 && !team.scarsissimaEligible) {
+      patch.scarsissimaEligible = true;
+      io.to('game').emit('fx:scarsissimaEligible', { teamId, teamName: team.name, color: team.color });
     }
+    db.get('teams').find({ id: teamId }).assign(patch).write();
   }
 }
 
 function triggerScarsissima(teamId) {
   const team = findTeam(teamId);
   if (!team) return;
+  db.get('teams').find({ id: teamId }).assign({ wrongStreak: 0, scarsissimaEligible: false }).write();
   scarsissima = { active: true, teamId, teamName: team.name, color: team.color, token: nanoid(6), outcome: null, targetTeamId: null, targetTeamName: null };
-  broadcastPublic();
+  broadcastAll();
   setTimeout(() => {
     const current = findTeam(teamId);
     if (!current) return;
@@ -461,8 +469,8 @@ function triggerScarsissima(teamId) {
       scarsissima.outcome = 'malus';
     }
     broadcastAll();
-    setTimeout(() => { scarsissima.active = false; broadcastPublic(); }, 5000);
-  }, 4000);
+    setTimeout(() => { scarsissima.active = false; broadcastPublic(); }, 8000);
+  }, 5000);
 }
 
 io.on('connection', (socket) => {
@@ -726,6 +734,27 @@ io.on('connection', (socket) => {
     broadcastAll();
   });
 
+  onAdmin('admin:category:handoffToBuzzer', () => {
+    if (catRound.phase !== 'intro' || !BUZZER_CATEGORIES.has(catRound.categoryKey)) return;
+    clearAllCatTimers();
+    db.set('categoryGame.pendingCategory', catRound.categoryKey).write();
+    catRound = freshCatRound();
+    broadcastAll();
+  });
+
+  onAdmin('admin:category:resumeFromBuzzer', () => {
+    const pending = db.get('categoryGame.pendingCategory').value();
+    if (!pending) return;
+    const used = db.get('categoryGame.usedCategories').value() || [];
+    if (!used.includes(pending)) {
+      db.set('categoryGame.usedCategories', [...used, pending]).write();
+    }
+    db.set('categoryGame.pendingCategory', null).write();
+    catRound.active = true;
+    catRound.phase = 'wheelReady';
+    broadcastAll();
+  });
+
   onAdmin('admin:category:forceReveal', () => {
     if (catRound.phase !== 'question') return;
     clearAllCatTimers();
@@ -818,7 +847,7 @@ io.on('connection', (socket) => {
     if (!info) return;
     if (catRound.responders[info.teamId] !== info.playerId) return;
     catRound.visibility[info.teamId] = { hidden: !!hidden, since: Date.now() };
-    broadcastAdmin();
+    broadcastAll();
   });
 
   onAdmin('admin:category:song:play', () => {
@@ -861,6 +890,12 @@ io.on('connection', (socket) => {
       correct: !!correct, halved: false, points: newAwarded
     });
     broadcastAll();
+  });
+
+  onAdmin('admin:scarsissima:start', ({ teamId } = {}) => {
+    const team = findTeam(teamId);
+    if (!team || !team.scarsissimaEligible || scarsissima.active) return;
+    triggerScarsissima(teamId);
   });
 
   onAdmin('admin:bonus:steal', ({ teamId, targetTeamId } = {}) => {
@@ -1065,7 +1100,7 @@ io.on('connection', (socket) => {
   // ---------- Admin: game ----------
   onAdmin('admin:game:resetScores', () => {
     db.get('teams').value().forEach(t => db.get('teams').find({ id: t.id }).assign({
-      score: 0, correctStreak: 0, wrongStreak: 0, stealBonus: 0, fiftyFiftyBonus: 0
+      score: 0, correctStreak: 0, wrongStreak: 0, stealBonus: 0, fiftyFiftyBonus: 0, scarsissimaEligible: false
     }).write());
     scarsissima = { active: false, teamId: null, teamName: null, color: null, token: null, outcome: null, targetTeamId: null, targetTeamName: null };
     broadcastAll();

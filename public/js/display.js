@@ -10,7 +10,8 @@
     categoryWheel: document.getElementById('category-wheel-view'),
     categoryIntro: document.getElementById('category-intro-view'),
     categoryQuestion: document.getElementById('category-question-view'),
-    categoryExhausted: document.getElementById('category-exhausted-view')
+    categoryExhausted: document.getElementById('category-exhausted-view'),
+    categoryAllDone: document.getElementById('category-all-done-view')
   };
   const questionTypeBadge = document.getElementById('question-type-badge');
   const questionText = document.getElementById('question-text');
@@ -70,7 +71,8 @@
     cg: { label: 'Cultura Generale', color: '#ffcf9e', emoji: '🧠' },
     musica: { label: 'Musica', color: '#f6b4d6', emoji: '🎵' },
     logica: { label: 'Logica', color: '#c9aef0', emoji: '🧩' },
-    scienza: { label: 'Scienza', color: '#a3c9f2', emoji: '🔬' }
+    scienza: { label: 'Scienza', color: '#a3c9f2', emoji: '🔬' },
+    opera: { label: "Riconosci l'opera", color: '#9fe0c7', emoji: '🖼️' }
   };
 
   const TYPE_LABEL = { classic: '❓ Domanda', song: '🎵 Indovina la canzone', image: '🖼️ Indovina l\'immagine', circuit: '🔌 Circuito logico' };
@@ -130,17 +132,37 @@
     return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
 
-  // QR code for players to join
+  // Riduce il font quando il testo è lungo, così la domanda entra sempre nello schermo senza scroll
+  function fitTextToScreen(el, text) {
+    el.textContent = text || '';
+    const len = (text || '').length;
+    el.classList.remove('long-text', 'very-long-text');
+    if (len > 260) el.classList.add('very-long-text');
+    else if (len > 140) el.classList.add('long-text');
+  }
+
+  function fitOptionsToScreen(listEl, options) {
+    const totalLen = (options || []).reduce((sum, o) => sum + String(o).length, 0);
+    listEl.classList.remove('compact-options', 'very-compact-options');
+    if (totalLen > 320) listEl.classList.add('very-compact-options');
+    else if (totalLen > 180) listEl.classList.add('compact-options');
+  }
+
+  // QR code for players to join: big & centered in the lobby, small corner icon once the game is underway
+  const qrCorner = document.getElementById('qr-corner');
   fetch('/api/network').then(r => r.json()).then(({ addresses, port, publicUrl }) => {
     const url = publicUrl ? `${publicUrl}/player` : `http://${addresses[0] || location.hostname}:${port}/player`;
-    qrJoin.innerHTML = `<img src="/api/qrcode?text=${encodeURIComponent(url)}" width="110" height="110" alt="QR">
-      <div style="text-align:left;"><div class="muted" style="font-size:0.95rem;">Scansiona per entrare</div><code class="url" style="font-size:0.8rem;">${url}</code></div>`;
+    const qrSrc = `/api/qrcode?text=${encodeURIComponent(url)}`;
+    qrJoin.innerHTML = `<img src="${qrSrc}" alt="QR">
+      <div style="text-align:left;"><div class="muted" style="font-size:1.1rem;">Scansiona per entrare</div><code class="url" style="font-size:0.9rem;">${url}</code></div>`;
+    qrCorner.innerHTML = `<img src="${qrSrc}" alt="QR">`;
   }).catch(() => {});
 
   function setView(name) {
     const els = [...new Set(Object.values(stageViews))];
     els.forEach(el => (el.style.display = 'none'));
     if (stageViews[name]) stageViews[name].style.display = 'flex';
+    qrCorner.style.display = name === 'lobby' ? 'none' : 'block';
   }
 
   // ---------- Midnight countdown ----------
@@ -308,8 +330,27 @@
     podiumRevealing = false;
   }
 
+  function updateExitAppBanner(state) {
+    let el = document.getElementById('exit-app-banner');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'exit-app-banner';
+      document.body.appendChild(el);
+    }
+    const vis = (state.category && state.category.visibility) || {};
+    const hiddenEntry = Object.entries(vis).find(([, v]) => v && v.hidden);
+    if (hiddenEntry) {
+      const team = (state.teams || []).find(t => t.id === hiddenEntry[0]);
+      el.textContent = `⚠️ ${team ? team.name : 'Una squadra'} ha lasciato l'app!`;
+      el.classList.add('show');
+    } else {
+      el.classList.remove('show');
+    }
+  }
+
   function render(state) {
     gameTitle.textContent = `🎉 ${state.settings.title || 'Quiz di Capodanno'} 🥂`;
+    updateExitAppBanner(state);
 
     // Midnight countdown takes priority over everything else
     if (state.countdown && state.countdown.active) {
@@ -353,7 +394,7 @@
     const q = state.question;
     questionTypeBadge.style.display = '';
     questionTypeBadge.textContent = TYPE_LABEL[q.type] || '❓ Domanda';
-    questionText.textContent = q.text || '';
+    fitTextToScreen(questionText, q.text || '');
 
     imageWrap.style.display = q.type === 'image' ? '' : 'none';
     if (q.type === 'image') {
@@ -445,6 +486,10 @@
     }
     if (cat.phase === 'wheelReady') {
       stopCategoryTimers();
+      if (!cat.wheelSegments.length) {
+        setView('categoryAllDone');
+        return;
+      }
       setView('categoryWheel');
       catWheel.setSegments(cat.wheelSegments.map(c => ({ label: `${c.emoji} ${c.label}`, color: c.color })));
       categoryWheelResultEl.style.display = 'none';
@@ -515,12 +560,15 @@
     const revealed = cat.phase === 'reveal';
     categoryCatBadge.style.display = '';
     categoryCatBadge.style.background = meta.color || '#333';
+    categoryCatBadge.style.color = '#1a1a1a';
     categoryCatBadge.textContent = `${meta.emoji || ''} ${meta.label || ''}`;
-    categoryQuestionText.textContent = q ? q.text : '';
+    fitTextToScreen(categoryQuestionText, q ? q.text : '');
     categoryOptionsList.innerHTML = q && q.options ? q.options.map((o, i) => {
       const isCorrect = revealed && i === cat.correctIndex;
       return `<div class="category-option${isCorrect ? ' correct' : ''}">${escapeHtml(o)}</div>`;
     }).join('') : '';
+    if (q && q.options) fitOptionsToScreen(categoryOptionsList, q.options);
+    else categoryOptionsList.classList.remove('compact-options', 'very-compact-options');
     if (revealed && q && q.type === 'open' && cat.referenceAnswer) {
       categoryOptionsList.innerHTML = `<div class="category-option correct">✅ ${escapeHtml(cat.referenceAnswer)}</div>`;
     }
@@ -751,7 +799,7 @@
     el.style.borderColor = color || '#f5c542';
     el.classList.add('show');
     clearTimeout(bonusBannerTimer);
-    bonusBannerTimer = setTimeout(() => el.classList.remove('show'), 3200);
+    bonusBannerTimer = setTimeout(() => el.classList.remove('show'), 2800);
   }
   socket.on('fx:category:answered', (d) => {
     const row = categoryTeamTimers.querySelector(`[data-team="${d.teamId}"]`);

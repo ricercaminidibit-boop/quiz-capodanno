@@ -8,7 +8,8 @@
     cg: { label: 'Cultura Generale', color: '#ffcf9e', emoji: '🧠' },
     musica: { label: 'Musica', color: '#f6b4d6', emoji: '🎵' },
     logica: { label: 'Logica', color: '#c9aef0', emoji: '🧩' },
-    scienza: { label: 'Scienza', color: '#a3c9f2', emoji: '🔬' }
+    scienza: { label: 'Scienza', color: '#a3c9f2', emoji: '🔬' },
+    opera: { label: "Riconosci l'opera", color: '#9fe0c7', emoji: '🖼️' }
   };
 
   // ---------- Tabs ----------
@@ -448,6 +449,11 @@
           <span class="chip" style="background:#5d4037;">🎯 50:50 x${fifty}</span>
           <button class="btn" data-fifty-use="${t.id}" ${fiftyFiftyAvailableNow && !(cat.submissions[t.id]) && !(cat.fiftyFifty && cat.fiftyFifty[t.id]) ? '' : 'disabled title="Disponibile solo su una domanda a risposta multipla in corso, non ancora risposta"'}>Usa 50:50</button>
         </div>` : '';
+      const scarsissimaRow = t.scarsissimaEligible ? `
+        <div class="row" style="gap:6px; margin-top:4px;">
+          <span class="chip" style="background:#7a1f1f;">🙈 Squadra scarsissima</span>
+          <button class="btn" data-scarsissima-start="${t.id}" ${pub.scarsissima && pub.scarsissima.active ? 'disabled' : ''}>🎲 Avvia estrazione</button>
+        </div>` : '';
       return `
       <div class="list-item" style="flex-wrap:wrap;">
         <span class="team-dot" style="background:${t.color}"></span>
@@ -477,6 +483,9 @@
     }));
     list.querySelectorAll('[data-fifty-use]').forEach(b => b.addEventListener('click', () => {
       socket.emit('admin:bonus:fiftyFifty', { teamId: b.dataset.fiftyUse });
+    }));
+    list.querySelectorAll('[data-scarsissima-start]').forEach(b => b.addEventListener('click', () => {
+      socket.emit('admin:scarsissima:start', { teamId: b.dataset.scarsissimaStart });
     }));
   }
 
@@ -689,6 +698,17 @@
     if (!pub || !adm) return;
     const cat = pub.category;
     if (!cat || !cat.active) {
+      if (cat && cat.pendingBuzzerCategory) {
+        const meta = CATEGORY_META[cat.pendingBuzzerCategory] || {};
+        panel.innerHTML = `
+          <div class="card" style="text-align:center; background:${meta.color || '#333'};">
+            <h3 style="margin:0; color:#1a1a1a;">🎤 Categoria in corso col buzzer classico: ${meta.emoji || ''} ${meta.label || ''}</h3>
+            <p style="color:#1a1a1a; opacity:0.8;">Vai sul tab "Controllo" e usa le domande di tipo ${cat.pendingBuzzerCategory === 'musica' ? '🎵 Canzone' : '🖼️ Immagine'} per questa categoria.</p>
+            <button id="category-resume-btn" class="btn btn-gold btn-lg">✅ Fine ${meta.label || ''}, torna alla ruota</button>
+          </div>`;
+        $('category-resume-btn').addEventListener('click', () => socket.emit('admin:category:resumeFromBuzzer'));
+        return;
+      }
       panel.innerHTML = '<p class="muted">Modalità categorie non attiva. Premi "Avvia Modalità Categorie" per iniziare.</p>';
       return;
     }
@@ -707,6 +727,18 @@
         e.currentTarget.textContent = '🎡 In corso...';
         socket.emit('admin:category:spin');
       });
+      return;
+    }
+
+    if (cat.phase === 'intro' && cat.isBuzzerCategory) {
+      const meta = CATEGORY_META[cat.categoryKey] || {};
+      panel.innerHTML = `
+        <div class="card" style="text-align:center; background:${meta.color || '#333'};">
+          <h2 style="margin:0; color:#1a1a1a;">${meta.emoji || ''} ${meta.label || cat.categoryKey}</h2>
+          <p style="color:#1a1a1a; opacity:0.8;">Questa categoria si gioca col buzzer classico, non con la ruota: quando sei pronto passa al tab "Controllo" e usa le domande di tipo ${cat.categoryKey === 'musica' ? '🎵 Canzone' : '🖼️ Immagine'}.</p>
+          <button id="category-handoff-btn" class="btn btn-gold btn-lg">🎤 Vai al buzzer classico</button>
+        </div>`;
+      $('category-handoff-btn').addEventListener('click', () => socket.emit('admin:category:handoffToBuzzer'));
       return;
     }
 

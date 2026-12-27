@@ -41,12 +41,14 @@
 <div id="stage">
   <header id="game-header">
     <h1 id="game-title" class="title-xl">🎉 Quiz di Capodanno 🥂</h1>
-    <div id="qr-join" class="row" style="justify-content:center; gap:16px;"></div>
   </header>
+
+  <div id="qr-corner"></div>
 
   <!-- LOBBY -->
   <section id="lobby-view" class="stage-view">
     <p class="muted" style="text-align:center; font-size:1.3rem;">In attesa che il conduttore inizi... Iscrivetevi dal telefono!</p>
+    <div id="qr-join" class="row" style="justify-content:center; gap:16px; margin-top:24px;"></div>
   </section>
 
   <!-- QUESTION -->
@@ -117,6 +119,12 @@
   <section id="category-exhausted-view" class="stage-view" style="display:none;">
     <h2 id="category-exhausted-label" class="title-xl" style="text-align:center;"></h2>
     <p class="muted" style="text-align:center;">Categoria esaurita! Si torna alla ruota...</p>
+  </section>
+
+  <section id="category-all-done-view" class="stage-view" style="display:none; text-align:center;">
+    <div style="font-size:5rem;">🎉🏆🎊</div>
+    <h2 class="title-xl" style="margin-top:16px;">Fine super quiz edizione 2026.</h2>
+    <p style="font-size:1.6rem; max-width:900px;">Chi avrà vinto la gloria per tutto il prossimo anno?</p>
   </section>
 
   <!-- MIDNIGHT COUNTDOWN -->

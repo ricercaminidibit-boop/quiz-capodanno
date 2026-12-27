@@ -54,6 +54,23 @@
 }
 #bonus-banner.show { transform: translateX(-50%) translateY(0); }
 
+#exit-app-banner {
+  position: fixed;
+  top: 24px;
+  right: 24px;
+  display: none;
+  background: rgba(120, 10, 10, 0.94);
+  border: 2px solid #ff5252;
+  border-radius: 12px;
+  padding: 12px 22px;
+  font-size: 1.15rem;
+  font-weight: 700;
+  z-index: 96;
+  max-width: 420px;
+}
+#exit-app-banner.show { display: block; animation: exitAppPulse 1s ease-in-out infinite; }
+@keyframes exitAppPulse { 0%, 100% { box-shadow: 0 0 0 rgba(255,82,82,0.6); } 50% { box-shadow: 0 0 18px rgba(255,82,82,0.9); } }
+
 .circuit-widget { background: rgba(255,255,255,0.05); border-radius: 18px; padding: 16px; margin: 18px auto; max-width: 760px; }
 .circuit-widget svg { display: block; width: 100%; height: auto; }
 .circuit-box { stroke: rgba(255,255,255,0.45); fill: none; }
@@ -78,20 +95,34 @@
   z-index: 5;
 }
 
+body { height: 100vh; overflow: hidden; }
+
 #stage {
   position: relative;
   z-index: 1;
-  min-height: 100vh;
+  height: 100vh;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
-  padding: 24px 30px 110px;
+  padding: 24px 30px 90px;
+  box-sizing: border-box;
 }
 
 #game-header { text-align: center; margin-bottom: 10px; }
-#qr-join img { background: #fff; border-radius: 10px; padding: 6px; }
+#qr-join img { background: #fff; border-radius: 16px; padding: 14px; width: 220px; height: 220px; }
+#qr-corner {
+  position: fixed;
+  bottom: 18px;
+  right: 18px;
+  z-index: 50;
+  display: none;
+}
+#qr-corner img { background: #fff; border-radius: 8px; padding: 4px; width: 64px; height: 64px; display: block; }
 
 .stage-view {
   flex: 1;
+  min-height: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -107,6 +138,8 @@
   line-height: 1.25;
   text-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
 }
+.q-text.long-text { font-size: clamp(1.3rem, 3.4vw, 2.5rem); }
+.q-text.very-long-text { font-size: clamp(1.05rem, 2.6vw, 1.9rem); max-width: 1300px; }
 
 #image-wrap img {
   max-width: min(80vw, 700px);
@@ -328,6 +361,10 @@
   background: rgba(67, 160, 71, 0.25);
   box-shadow: 0 0 24px rgba(67, 160, 71, 0.5);
 }
+.category-options-list.compact-options { gap: 10px; }
+.category-options-list.compact-options .category-option { font-size: 1.05rem; padding: 12px 16px; }
+.category-options-list.very-compact-options { gap: 8px; }
+.category-options-list.very-compact-options .category-option { font-size: 0.9rem; padding: 10px 14px; line-height: 1.2; }
 
 .category-team-timers {
   margin-top: 28px;

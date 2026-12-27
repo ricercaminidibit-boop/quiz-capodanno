@@ -55,7 +55,8 @@
     cg: { label: 'Cultura Generale', color: '#ffcf9e', emoji: '🧠' },
     musica: { label: 'Musica', color: '#f6b4d6', emoji: '🎵' },
     logica: { label: 'Logica', color: '#c9aef0', emoji: '🧩' },
-    scienza: { label: 'Scienza', color: '#a3c9f2', emoji: '🔬' }
+    scienza: { label: 'Scienza', color: '#a3c9f2', emoji: '🔬' },
+    opera: { label: "Riconosci l'opera", color: '#9fe0c7', emoji: '🖼️' }
   };
 
   let myName = localStorage.getItem('nye_name') || '';
@@ -427,6 +428,9 @@
     socket.emit('player:category:visibility', { hidden: document.hidden });
   });
 
+  let lastCatSpinToken = null;
+  let waitingForCatSpin = false;
+
   function updateCategoryScreen(state, myTeam) {
     catMyTeamDot.style.background = myTeam.color;
     catMyTeamName.textContent = myTeam.name;
@@ -434,6 +438,21 @@
 
     const cat = state.category;
     hideAllCatCards();
+
+    if (cat.wheelSpinToken && cat.wheelSpinToken !== lastCatSpinToken) {
+      lastCatSpinToken = cat.wheelSpinToken;
+      waitingForCatSpin = true;
+      catWheelWait.style.display = '';
+      setTimeout(() => {
+        waitingForCatSpin = false;
+        if (lastState) updateCategoryScreen(lastState, myTeam);
+      }, 8200);
+      return;
+    }
+    if (waitingForCatSpin) {
+      catWheelWait.style.display = '';
+      return;
+    }
 
     if (cat.phase === 'wheelReady') {
       catWheelWait.style.display = '';
@@ -447,6 +466,7 @@
     if (cat.phase === 'intro' || cat.phase === 'claiming') {
       catClaimCard.style.display = '';
       catClaimBadge.style.background = meta.color || '#333';
+      catClaimBadge.style.color = '#1a1a1a';
       catClaimBadge.textContent = `${meta.emoji || ''} ${meta.label || ''}`;
       if (responder) {
         catClaimStatus.textContent = iAmResponder
@@ -464,6 +484,7 @@
     if (cat.phase === 'question' || cat.phase === 'reveal') {
       catQuestionCard.style.display = '';
       catQuestionBadge.style.background = meta.color || '#333';
+      catQuestionBadge.style.color = '#1a1a1a';
       catQuestionBadge.textContent = `${meta.emoji || ''} ${meta.label || ''}`;
       const q = cat.question;
       catQuestionText.textContent = q ? q.text : '';
