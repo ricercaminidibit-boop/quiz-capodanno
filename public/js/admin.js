@@ -662,7 +662,12 @@
           <p class="muted">Categorie rimaste: ${cat.wheelSegments.map(c => `${c.emoji} ${c.label}`).join(' · ') || 'nessuna, sono state giocate tutte!'}</p>
           <button id="category-spin-btn" class="btn btn-gold btn-lg" ${cat.wheelSegments.length ? '' : 'disabled'}>🎡 Gira la ruota sullo schermo!</button>
         </div>`;
-      $('category-spin-btn').addEventListener('click', () => socket.emit('admin:category:spin'));
+      $('category-spin-btn').addEventListener('click', (e) => {
+        if (e.currentTarget.disabled) return;
+        e.currentTarget.disabled = true;
+        e.currentTarget.textContent = '🎡 In corso...';
+        socket.emit('admin:category:spin');
+      });
       return;
     }
 

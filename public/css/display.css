@@ -98,7 +98,7 @@
   background: rgba(255, 255, 255, 0.1);
 }
 
-#wheel-canvas {
+#wheel-canvas, #category-wheel-canvas {
   width: min(70vw, 520px);
   height: min(70vw, 520px);
 }
