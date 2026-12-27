@@ -429,8 +429,27 @@
     const list = $('teams-list');
     if (!pub.teams.length) { list.innerHTML = '<p class="muted">Nessuna squadra ancora.</p>'; return; }
     const sorted = [...pub.teams].sort((a, b) => b.score - a.score);
-    list.innerHTML = sorted.map(t => `
-      <div class="list-item">
+    const cat = pub.category;
+    const fiftyFiftyAvailableNow = !!(cat && cat.active && cat.phase === 'question' && cat.question && cat.question.type === 'multiple');
+    list.innerHTML = sorted.map(t => {
+      const steal = t.stealBonus || 0;
+      const fifty = t.fiftyFiftyBonus || 0;
+      const others = pub.teams.filter(o => o.id !== t.id);
+      const stealRow = steal > 0 ? `
+        <div class="row" style="gap:6px; margin-top:4px;">
+          <span class="chip" style="background:#5d4037;">🔓 Furto x${steal}</span>
+          <select data-steal-target="${t.id}" style="max-width:140px;">
+            ${others.map(o => `<option value="${o.id}">${escapeHtml(o.name)}</option>`).join('')}
+          </select>
+          <button class="btn" data-steal-use="${t.id}" style="padding:4px 10px;">Ruba!</button>
+        </div>` : '';
+      const fiftyRow = fifty > 0 ? `
+        <div class="row" style="gap:6px; margin-top:4px;">
+          <span class="chip" style="background:#5d4037;">🎯 50:50 x${fifty}</span>
+          <button class="btn" data-fifty-use="${t.id}" ${fiftyFiftyAvailableNow && !(cat.submissions[t.id]) && !(cat.fiftyFifty && cat.fiftyFifty[t.id]) ? '' : 'disabled title="Disponibile solo su una domanda a risposta multipla in corso, non ancora risposta"'}>Usa 50:50</button>
+        </div>` : '';
+      return `
+      <div class="list-item" style="flex-wrap:wrap;">
         <span class="team-dot" style="background:${t.color}"></span>
         <div class="grow"><strong>${escapeHtml(t.name)}</strong></div>
         <div class="score-controls">
@@ -441,13 +460,23 @@
           <button class="icon-btn" data-adj="${t.id}:10">+10</button>
         </div>
         <button class="icon-btn" data-del="${t.id}" title="Elimina squadra">✕</button>
-      </div>`).join('');
+        ${stealRow}${fiftyRow}
+      </div>`;
+    }).join('');
     list.querySelectorAll('[data-adj]').forEach(b => b.addEventListener('click', () => {
       const [teamId, delta] = b.dataset.adj.split(':');
       socket.emit('admin:team:score', { teamId, delta: Number(delta) });
     }));
     list.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', () => {
       if (confirm('Eliminare questa squadra?')) socket.emit('admin:team:delete', { teamId: b.dataset.del });
+    }));
+    list.querySelectorAll('[data-steal-use]').forEach(b => b.addEventListener('click', () => {
+      const teamId = b.dataset.stealUse;
+      const sel = list.querySelector(`[data-steal-target="${teamId}"]`);
+      if (sel && sel.value) socket.emit('admin:bonus:steal', { teamId, targetTeamId: sel.value });
+    }));
+    list.querySelectorAll('[data-fifty-use]').forEach(b => b.addEventListener('click', () => {
+      socket.emit('admin:bonus:fiftyFifty', { teamId: b.dataset.fiftyUse });
     }));
   }
 

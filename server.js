@@ -214,7 +214,8 @@ function freshCatRound() {
     submissions: {}, // teamId -> { optionIndex, correct, timedOut, submittedAt }
     timers: {}, // teamId -> Timeout (not broadcast)
     songPlaying: false,
-    songToken: null
+    songToken: null,
+    fiftyFifty: {} // teamId -> [eliminatedIndex1, eliminatedIndex2]
   };
 }
 let catRound = freshCatRound();
@@ -248,7 +249,8 @@ function scheduleCatTimeout(teamId) {
   const delay = Math.max(50, catRound.teamDeadlines[teamId] - Date.now());
   catRound.timers[teamId] = setTimeout(() => {
     if (catRound.submissions[teamId]) return;
-    catRound.submissions[teamId] = { optionIndex: null, answerText: '', correct: false, pointsAwarded: 0, timedOut: true, submittedAt: Date.now() };
+    catRound.submissions[teamId] = { optionIndex: null, answerText: '', correct: false, pointsAwarded: 0, timedOut: true, submittedAt: Date.now(), streakApplied: true };
+    applyStreakUpdate(teamId, false);
     finishCatQuestionIfComplete();
     if (catRound.phase === 'question') broadcastAll();
   }, delay);
@@ -284,7 +286,8 @@ function catPublicState() {
     questionsLeftInCategory: catRound.queue.length,
     timeLimitMs: catRound.categoryKey ? categoryTimeLimitMs(catRound.categoryKey) : null,
     songPlaying: catRound.songPlaying,
-    songToken: catRound.songToken
+    songToken: catRound.songToken,
+    fiftyFifty: catRound.fiftyFifty
   };
 }
 
@@ -307,6 +310,7 @@ function freshRound() {
 let round = freshRound();
 let countdown = { active: false, targetTime: null, token: null };
 let podiumVisible = false;
+let scarsissima = { active: false, teamId: null, teamName: null, color: null, token: null, outcome: null, targetTeamId: null, targetTeamName: null };
 
 function clearAnswerTimer() {
   round.answerDeadline = null;
@@ -355,7 +359,8 @@ function publicState() {
     rosterAvailable: db.get('roster').value()
       .filter(r => !r.claimedPlayerId)
       .map(r => ({ id: r.id, name: r.name })),
-    category: catPublicState()
+    category: catPublicState(),
+    scarsissima
   };
 }
 
@@ -398,8 +403,62 @@ function markWrong(teamId, isTimeout) {
   round.buzzOrder = [];
   round.buzzerOpen = true;
   clearAnswerTimer();
+  applyStreakUpdate(teamId, false);
   broadcastPublic();
   io.to('game').emit('fx:wrong', { teamId, teamName: team.name, color: team.color, timeout: !!isTimeout });
+}
+
+// ---------- Bonus streak system (2 di fila = furto, 3 di fila = 50:50, 5 sbagliate = ruota scarsissima) ----------
+function applyStreakUpdate(teamId, correct) {
+  const team = findTeam(teamId);
+  if (!team) return;
+  if (correct) {
+    const newStreak = (team.correctStreak || 0) + 1;
+    const patch = { correctStreak: newStreak, wrongStreak: 0 };
+    if (newStreak === 2) patch.stealBonus = (team.stealBonus || 0) + 1;
+    if (newStreak === 3) {
+      patch.fiftyFiftyBonus = (team.fiftyFiftyBonus || 0) + 1;
+      patch.correctStreak = 0;
+    }
+    db.get('teams').find({ id: teamId }).assign(patch).write();
+    if (newStreak === 2) io.to('game').emit('fx:bonusUnlocked', { teamId, teamName: team.name, color: team.color, bonusType: 'steal' });
+    if (newStreak === 3) io.to('game').emit('fx:bonusUnlocked', { teamId, teamName: team.name, color: team.color, bonusType: 'fiftyfifty' });
+  } else {
+    const newWrongStreak = (team.wrongStreak || 0) + 1;
+    db.get('teams').find({ id: teamId }).assign({ wrongStreak: newWrongStreak, correctStreak: 0 }).write();
+    if (newWrongStreak === 5) {
+      db.get('teams').find({ id: teamId }).assign({ wrongStreak: 0 }).write();
+      triggerScarsissima(teamId);
+    }
+  }
+}
+
+function triggerScarsissima(teamId) {
+  const team = findTeam(teamId);
+  if (!team) return;
+  scarsissima = { active: true, teamId, teamName: team.name, color: team.color, token: nanoid(6), outcome: null, targetTeamId: null, targetTeamName: null };
+  broadcastPublic();
+  setTimeout(() => {
+    const current = findTeam(teamId);
+    if (!current) return;
+    const others = db.get('teams').value().filter(t => t.id !== teamId);
+    const isBonus = Math.random() < 0.5;
+    if (isBonus) {
+      db.get('teams').find({ id: teamId }).assign({ score: (current.score || 0) + 2 }).write();
+      if (others.length) {
+        const target = others[Math.floor(Math.random() * others.length)];
+        db.get('teams').find({ id: target.id }).assign({ score: (target.score || 0) - 2 }).write();
+        scarsissima.targetTeamId = target.id;
+        scarsissima.targetTeamName = target.name;
+      }
+      scarsissima.outcome = 'bonus';
+    } else {
+      db.get('teams').find({ id: teamId }).assign({ score: (current.score || 0) - 2 }).write();
+      scarsissima.outcome = 'malus';
+    }
+    broadcastAll();
+    setTimeout(() => { scarsissima.active = false; broadcastPublic(); }, 5000);
+  }, 4000);
 }
 
 io.on('connection', (socket) => {
@@ -630,6 +689,7 @@ io.on('connection', (socket) => {
     catRound.currentQuestionId = null;
     catRound.teamDeadlines = {};
     catRound.submissions = {};
+    catRound.fiftyFifty = {};
     broadcastAll();
   });
 
@@ -649,6 +709,7 @@ io.on('connection', (socket) => {
     const qId = catRound.queue.shift();
     catRound.currentQuestionId = qId;
     catRound.submissions = {};
+    catRound.fiftyFifty = {};
     catRound.songPlaying = false;
     catRound.songToken = nanoid(6);
     const limitMs = categoryTimeLimitMs(catRound.categoryKey);
@@ -713,7 +774,7 @@ io.on('connection', (socket) => {
     if (q.type === 'open') {
       const text = String(answerText || '').trim().slice(0, 300);
       if (!text) return;
-      catRound.submissions[info.teamId] = { answerText: text, correct: null, pointsAwarded: 0, timedOut: false, submittedAt: now };
+      catRound.submissions[info.teamId] = { answerText: text, correct: null, pointsAwarded: 0, timedOut: false, submittedAt: now, streakApplied: false };
     } else {
       correct = Number(optionIndex) === q.correctIndex;
       catRound.submissions[info.teamId] = { optionIndex: Number(optionIndex), correct, timedOut: false, submittedAt: now };
@@ -721,6 +782,7 @@ io.on('connection', (socket) => {
         const team = findTeam(info.teamId);
         if (team) db.get('teams').find({ id: info.teamId }).assign({ score: (team.score || 0) + (q.points || 10) }).write();
       }
+      applyStreakUpdate(info.teamId, correct);
     }
     if (catRound.timers[info.teamId]) { clearTimeout(catRound.timers[info.teamId]); delete catRound.timers[info.teamId]; }
     let halved = false;
@@ -778,6 +840,37 @@ io.on('connection', (socket) => {
     }
     sub.correct = !!correct;
     sub.pointsAwarded = newAwarded;
+    if (!sub.streakApplied) {
+      sub.streakApplied = true;
+      applyStreakUpdate(teamId, !!correct);
+    }
+    broadcastAll();
+  });
+
+  onAdmin('admin:bonus:steal', ({ teamId, targetTeamId } = {}) => {
+    const team = findTeam(teamId);
+    const target = findTeam(targetTeamId);
+    if (!team || !target || team.id === target.id) return;
+    if (!(team.stealBonus > 0)) return;
+    db.get('teams').find({ id: team.id }).assign({ stealBonus: team.stealBonus - 1, score: (team.score || 0) + 1 }).write();
+    db.get('teams').find({ id: target.id }).assign({ score: (target.score || 0) - 1 }).write();
+    io.to('game').emit('fx:bonusUsed', { type: 'steal', teamId: team.id, teamName: team.name, color: team.color, targetTeamId: target.id, targetTeamName: target.name });
+    broadcastAll();
+  });
+
+  onAdmin('admin:bonus:fiftyFifty', ({ teamId } = {}) => {
+    const team = findTeam(teamId);
+    if (!team || !(team.fiftyFiftyBonus > 0)) return;
+    if (catRound.phase !== 'question') return;
+    const q = db.get('questions').find({ id: catRound.currentQuestionId }).value();
+    if (!q || q.type !== 'multiple' || !Array.isArray(q.options)) return;
+    if (catRound.submissions[teamId]) return;
+    if (catRound.fiftyFifty[teamId]) return;
+    const wrongIndices = q.options.map((_, i) => i).filter(i => i !== q.correctIndex);
+    const eliminated = shuffleArray(wrongIndices).slice(0, 2);
+    catRound.fiftyFifty[teamId] = eliminated;
+    db.get('teams').find({ id: teamId }).assign({ fiftyFiftyBonus: team.fiftyFiftyBonus - 1 }).write();
+    io.to('game').emit('fx:bonusUsed', { type: 'fiftyfifty', teamId: team.id, teamName: team.name, color: team.color });
     broadcastAll();
   });
 
@@ -878,6 +971,7 @@ io.on('connection', (socket) => {
     round.revealed = true;
     round.buzzerOpen = false;
     clearAnswerTimer();
+    applyStreakUpdate(teamId, true);
     broadcastAll();
     io.to('game').emit('fx:correct', { teamId, teamName: team.name, color: team.color, points });
   });
@@ -954,7 +1048,10 @@ io.on('connection', (socket) => {
 
   // ---------- Admin: game ----------
   onAdmin('admin:game:resetScores', () => {
-    db.get('teams').value().forEach(t => db.get('teams').find({ id: t.id }).assign({ score: 0 }).write());
+    db.get('teams').value().forEach(t => db.get('teams').find({ id: t.id }).assign({
+      score: 0, correctStreak: 0, wrongStreak: 0, stealBonus: 0, fiftyFiftyBonus: 0
+    }).write());
+    scarsissima = { active: false, teamId: null, teamName: null, color: null, token: null, outcome: null, targetTeamId: null, targetTeamName: null };
     broadcastAll();
   });
 

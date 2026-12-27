@@ -31,6 +31,14 @@
   const wheelResultEl = document.getElementById('wheel-result');
   const unlockOverlay = document.getElementById('unlock-overlay');
   const unlockBtn = document.getElementById('unlock-btn');
+  const scarsissimaOverlay = document.getElementById('scarsissima-overlay');
+  const scarsissimaTitle = document.getElementById('scarsissima-title');
+  const scarsissimaSub = document.getElementById('scarsissima-sub');
+  const scarsissimaResult = document.getElementById('scarsissima-result');
+  const scarsissimaOptBonus = document.getElementById('scarsissima-opt-bonus');
+  const scarsissimaOptMalus = document.getElementById('scarsissima-opt-malus');
+  let lastScarsissimaToken = null;
+  let scarsissimaFlickerTimer = null;
   const confettiCanvas = document.getElementById('confetti-canvas');
   const fireworksCanvas = document.getElementById('fireworks-canvas');
   const gameTitle = document.getElementById('game-title');
@@ -137,13 +145,17 @@
   function renderScoreboard(teams) {
     const sorted = [...teams].sort((a, b) => b.score - a.score);
     const medals = ['🥇', '🥈', '🥉'];
-    scoreboard.innerHTML = sorted.map((t, i) => `
+    scoreboard.innerHTML = sorted.map((t, i) => {
+      const badges = `${t.stealBonus ? `<span class="chip" title="Bonus: ruba un punto">🔓x${t.stealBonus}</span>` : ''}${t.fiftyFiftyBonus ? `<span class="chip" title="Bonus: 50:50">🎯x${t.fiftyFiftyBonus}</span>` : ''}`;
+      return `
       <div class="score-chip" data-team="${t.id}">
         <span class="rank">${medals[i] || i + 1}</span>
         <span class="team-dot" style="background:${t.color}"></span>
         <span>${escapeHtml(t.name)}</span>
         <span class="pts">${t.score} pt</span>
-      </div>`).join('');
+        ${badges}
+      </div>`;
+    }).join('');
   }
 
   function flashChip(teamId, cls) {
@@ -596,6 +608,7 @@
   socket.on('state:public', (state) => {
     lastKnownState = state;
     wheel.setSegments(state.wheel.segments);
+    renderScarsissima(state.scarsissima);
     if (state.wheel.spinToken && state.wheel.spinToken !== lastSpinToken && state.wheel.spinning) {
       lastSpinToken = state.wheel.spinToken;
       runWheelSpin(state);
@@ -605,6 +618,54 @@
     processRevealQueue();
   });
 
+  function renderScarsissima(s) {
+    if (!s || !s.active) {
+      scarsissimaOverlay.classList.add('hidden');
+      clearInterval(scarsissimaFlickerTimer);
+      scarsissimaFlickerTimer = null;
+      return;
+    }
+    scarsissimaOverlay.classList.remove('hidden');
+    if (s.token !== lastScarsissimaToken) {
+      lastScarsissimaToken = s.token;
+      scarsissimaTitle.textContent = `🙈 ${s.teamName} è SQUADRA SCARSISSIMA!`;
+      scarsissimaTitle.style.color = s.color || '#fff';
+      scarsissimaSub.textContent = 'La ruota del destino sta decidendo...';
+      scarsissimaResult.style.display = 'none';
+      scarsissimaOptBonus.classList.remove('chosen', 'dim');
+      scarsissimaOptMalus.classList.remove('chosen', 'dim');
+      sfxWheel();
+      clearInterval(scarsissimaFlickerTimer);
+      let flickerOn = true;
+      scarsissimaFlickerTimer = setInterval(() => {
+        scarsissimaOptBonus.classList.toggle('chosen', flickerOn);
+        scarsissimaOptMalus.classList.toggle('chosen', !flickerOn);
+        flickerOn = !flickerOn;
+      }, 220);
+    }
+    if (s.outcome) {
+      clearInterval(scarsissimaFlickerTimer);
+      scarsissimaFlickerTimer = null;
+      const isBonus = s.outcome === 'bonus';
+      scarsissimaOptBonus.classList.toggle('chosen', isBonus);
+      scarsissimaOptBonus.classList.toggle('dim', !isBonus);
+      scarsissimaOptMalus.classList.toggle('chosen', !isBonus);
+      scarsissimaOptMalus.classList.toggle('dim', isBonus);
+      scarsissimaSub.textContent = '';
+      scarsissimaResult.style.display = '';
+      if (isBonus) {
+        scarsissimaResult.textContent = s.targetTeamName
+          ? `🎁 +2 punti a ${s.teamName}, rubati a ${s.targetTeamName}!`
+          : `🎁 +2 punti a ${s.teamName}!`;
+        confettiBurst(confettiCanvas, { colors: [s.color, '#f5c542', '#fff'] });
+        sfxCorrect();
+      } else {
+        scarsissimaResult.textContent = `💀 -2 punti a ${s.teamName}...`;
+        sfxWrong();
+      }
+    }
+  }
+
   socket.on('fx:teamReveal', (d) => { revealQueue.push(d); processRevealQueue(); });
   socket.on('fx:buzz', (d) => { flashChip(d.teamId, 'flash-buzz'); sfxBuzz(); });
   socket.on('fx:correct', (d) => {
@@ -613,6 +674,39 @@
     confettiBurst(confettiCanvas, { colors: [d.color, '#f5c542', '#fff'] });
   });
   socket.on('fx:wrong', (d) => { flashChip(d.teamId, 'flash-wrong'); d.timeout ? sfxTimeout() : sfxWrong(); });
+  socket.on('fx:bonusUnlocked', (d) => {
+    flashChip(d.teamId, 'flash-correct');
+    confettiBurst(confettiCanvas, { colors: [d.color, '#f5c542', '#fff'] });
+    sfxCorrect();
+    showBonusBanner(d.bonusType === 'steal'
+      ? `🔓 ${d.teamName} ha sbloccato: Ruba un punto!`
+      : `🎯 ${d.teamName} ha sbloccato: 50:50!`, d.color);
+  });
+  socket.on('fx:bonusUsed', (d) => {
+    sfxWheel();
+    if (d.type === 'steal') {
+      flashChip(d.teamId, 'flash-correct');
+      flashChip(d.targetTeamId, 'flash-wrong');
+      showBonusBanner(`🔓 ${d.teamName} ruba 1 punto a ${d.targetTeamName}!`, d.color);
+    } else {
+      showBonusBanner(`🎯 ${d.teamName} ha usato il 50:50!`, d.color);
+    }
+  });
+
+  let bonusBannerTimer = null;
+  function showBonusBanner(text, color) {
+    let el = document.getElementById('bonus-banner');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'bonus-banner';
+      document.body.appendChild(el);
+    }
+    el.textContent = text;
+    el.style.borderColor = color || '#f5c542';
+    el.classList.add('show');
+    clearTimeout(bonusBannerTimer);
+    bonusBannerTimer = setTimeout(() => el.classList.remove('show'), 3200);
+  }
   socket.on('fx:category:answered', (d) => {
     const row = categoryTeamTimers.querySelector(`[data-team="${d.teamId}"]`);
     if (row && d.correct !== null) {

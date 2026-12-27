@@ -494,6 +494,15 @@
           catOptionsList.querySelectorAll('[data-opt]').forEach(b => (b.disabled = true));
           catOpenInput.disabled = true;
         }
+        if (!isOpen && q) {
+          const elim = (cat.fiftyFifty && cat.fiftyFifty[myTeamId]) || [];
+          catOptionsList.querySelectorAll('[data-opt]').forEach(b => {
+            if (elim.includes(Number(b.dataset.opt))) {
+              b.disabled = true;
+              b.classList.add('eliminated');
+            }
+          });
+        }
         catConfirmBtn.disabled = alreadySubmitted || (isOpen ? !catOpenInput.value.trim() : catSelectedOption === null);
         catConfirmBtn.textContent = alreadySubmitted ? '✅ Risposta inviata' : '✅ Conferma risposta';
       } else {
