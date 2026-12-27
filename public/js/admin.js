@@ -16,6 +16,7 @@
   function goTab(name) {
     document.querySelector(`.tab-btn[data-tab="${name}"]`).click();
   }
+  document.querySelector('.tab-btn[data-tab="teams"]').addEventListener('click', renderRosterEditor);
 
   // ---------- Auth ----------
   let adminPassword = sessionStorage.getItem('nye_admin_pw') || '';
@@ -396,6 +397,48 @@
     });
   }
 
+  // ---------- Roster (estrazione a sorpresa) ----------
+  function renderRosterEditor() {
+    if (!pub) return;
+    const el = $('roster-teams-editor');
+    const rosterByTeam = {};
+    (adm && adm.roster || []).forEach(r => { (rosterByTeam[r.teamId] = rosterByTeam[r.teamId] || []).push(r); });
+    if (!pub.teams.length) {
+      el.innerHTML = '<p class="muted">Crea prima le squadre qui sopra.</p>';
+      return;
+    }
+    el.innerHTML = pub.teams.map(t => {
+      const names = (rosterByTeam[t.id] || []).map(r => r.name).join('\n');
+      return `<div style="margin-bottom:14px;">
+        <label><span class="team-dot" style="background:${t.color}"></span> ${escapeHtml(t.name)}</label>
+        <textarea data-roster-team="${t.id}" rows="6" placeholder="Un nome per riga" style="width:100%; font-family:inherit;">${escapeHtml(names)}</textarea>
+      </div>`;
+    }).join('');
+  }
+
+  function renderRosterProgress() {
+    const el = $('roster-progress');
+    const roster = (adm && adm.roster) || [];
+    if (!roster.length) { el.textContent = 'Nessun elenco impostato: iscrizione libera con nome a scelta.'; return; }
+    const claimed = roster.filter(r => r.claimedPlayerId).length;
+    el.textContent = `${claimed}/${roster.length} persone hanno già scelto il proprio nome.`;
+  }
+
+  $('roster-save-btn').addEventListener('click', () => {
+    const entries = [];
+    document.querySelectorAll('[data-roster-team]').forEach(ta => {
+      const teamId = ta.dataset.rosterTeam;
+      ta.value.split('\n').map(n => n.trim()).filter(Boolean).forEach(name => entries.push({ name, teamId }));
+    });
+    socket.emit('admin:roster:set', { entries });
+  });
+
+  $('roster-clear-btn').addEventListener('click', () => {
+    if (confirm('Disattivare l\'elenco e tornare all\'iscrizione libera? I partecipanti già iscritti restano come sono.')) {
+      socket.emit('admin:roster:clear');
+    }
+  });
+
   // ---------- Wheel tab ----------
   function renderWheelEditor() {
     if (!wheelSegmentsLocal) return;
@@ -515,6 +558,7 @@
     renderControl();
     renderTeams();
     renderPlayers();
+    renderRosterProgress();
     renderMidnight();
     if (pub) renderApplyWheelRow();
   }

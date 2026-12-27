@@ -21,7 +21,16 @@
 <div id="join-screen" class="container">
   <h1 class="title-xl">🎉 Entra nel gioco</h1>
 
-  <div class="card">
+  <!-- ROSTER MODE: pick your own name from a shuffled list, team is revealed as a surprise -->
+  <div id="roster-join-card" class="card" style="display:none;">
+    <label>Tocca il tuo nome</label>
+    <p class="muted" style="margin-top:-8px;">La tua squadra verrà svelata a sorpresa sullo schermo grande! 🎊</p>
+    <div id="roster-name-list" class="grid" style="grid-template-columns: repeat(auto-fill, minmax(130px,1fr));"></div>
+    <p id="roster-error" class="muted" style="color:#ff8a8a; display:none;"></p>
+  </div>
+
+  <!-- FREE MODE: classic free-text name + team pick/create -->
+  <div id="free-join-card" class="card">
     <label for="name-input">Il tuo nome</label>
     <input id="name-input" maxlength="40" placeholder="Es. Marco">
 
@@ -48,6 +57,7 @@
   <div class="row" style="justify-content:center;">
     <span class="team-dot" id="my-team-dot"></span>
     <h2 id="my-team-name" style="margin:0;"></h2>
+    <button id="rename-team-btn" class="btn" style="padding:5px 10px; font-size:0.85rem;">✏️</button>
   </div>
   <p class="muted" id="my-player-name"></p>
   <p style="font-size:2rem; font-weight:800; margin: 2px 0 18px;" id="my-team-score">0 pt</p>

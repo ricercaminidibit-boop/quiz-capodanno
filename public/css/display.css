@@ -213,3 +213,39 @@
 .podium-step.rank-1 { order: 2; }
 .podium-step.rank-2 { order: 1; }
 .podium-step.rank-3 { order: 3; }
+
+/* ---------- Team reveal (fake random draw) ---------- */
+.reveal-cards {
+  display: flex;
+  gap: 24px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.reveal-card {
+  width: 180px;
+  padding: 26px 16px;
+  border-radius: var(--radius-sm);
+  border: 3px solid var(--card-border);
+  background: rgba(255, 255, 255, 0.04);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  transition: transform 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+}
+.reveal-card .reveal-dot {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+}
+.reveal-card .reveal-name { font-weight: 800; font-size: 1.1rem; text-align: center; }
+.reveal-card.active {
+  transform: scale(1.08);
+  border-color: var(--gold);
+  box-shadow: 0 0 30px rgba(245, 197, 66, 0.5);
+}
+.reveal-card.landed {
+  transform: scale(1.15);
+  border-color: #fff;
+  box-shadow: 0 0 50px rgba(255, 255, 255, 0.7);
+}

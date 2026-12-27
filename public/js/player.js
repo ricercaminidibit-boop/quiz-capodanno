@@ -3,6 +3,10 @@
 
   const joinScreen = document.getElementById('join-screen');
   const playScreen = document.getElementById('play-screen');
+  const rosterJoinCard = document.getElementById('roster-join-card');
+  const freeJoinCard = document.getElementById('free-join-card');
+  const rosterNameList = document.getElementById('roster-name-list');
+  const rosterError = document.getElementById('roster-error');
   const nameInput = document.getElementById('name-input');
   const teamListEl = document.getElementById('team-list');
   const newTeamInput = document.getElementById('new-team-input');
@@ -17,6 +21,7 @@
   const myPlayerName = document.getElementById('my-player-name');
   const myTeamScore = document.getElementById('my-team-score');
   const changeTeamBtn = document.getElementById('change-team-btn');
+  const renameTeamBtn = document.getElementById('rename-team-btn');
   const toast = document.getElementById('toast');
 
   let myName = localStorage.getItem('nye_name') || '';
@@ -92,6 +97,27 @@
     }
   });
 
+  let rosterClaiming = false;
+  function renderRosterList(names) {
+    rosterNameList.innerHTML = '';
+    if (!names.length) {
+      rosterNameList.innerHTML = '<p class="muted">Tutti i posti sono stati scelti: chiedi al conduttore.</p>';
+      return;
+    }
+    names.forEach(n => {
+      const el = document.createElement('div');
+      el.className = 'team-pick';
+      el.textContent = n.name;
+      el.addEventListener('click', () => {
+        if (rosterClaiming) return;
+        rosterClaiming = true;
+        rosterError.style.display = 'none';
+        socket.emit('player:claimRoster', { rosterId: n.id });
+      });
+      rosterNameList.appendChild(el);
+    });
+  }
+
   const socket = io();
   const storedPlayerId = localStorage.getItem('nye_player_id') || null;
 
@@ -105,13 +131,28 @@
     myName = name;
     myTeamId = teamId;
     joined = true;
+    rosterClaiming = false;
     showJoinedUI();
+  });
+
+  socket.on('player:claimError', ({ message } = {}) => {
+    rosterClaiming = false;
+    rosterError.textContent = message || 'Qualcosa è andato storto, riprova.';
+    rosterError.style.display = '';
   });
 
   socket.on('state:public', (state) => {
     lastState = state;
     if (!joined) {
-      renderTeamList(state.teams);
+      if (state.rosterActive) {
+        rosterJoinCard.style.display = '';
+        freeJoinCard.style.display = 'none';
+        renderRosterList(state.rosterAvailable);
+      } else {
+        rosterJoinCard.style.display = 'none';
+        freeJoinCard.style.display = '';
+        renderTeamList(state.teams);
+      }
       return;
     }
     const myTeam = state.teams.find(t => t.id === myTeamId);
@@ -119,9 +160,18 @@
       joined = false;
       myTeamId = null;
       showJoinScreen();
-      renderTeamList(state.teams);
+      if (state.rosterActive) {
+        rosterJoinCard.style.display = '';
+        freeJoinCard.style.display = 'none';
+        renderRosterList(state.rosterAvailable);
+      } else {
+        rosterJoinCard.style.display = 'none';
+        freeJoinCard.style.display = '';
+        renderTeamList(state.teams);
+      }
       return;
     }
+    changeTeamBtn.style.display = state.rosterActive ? 'none' : '';
     updatePlayScreen(state, myTeam);
   });
 
@@ -174,6 +224,14 @@
       color: selectedColor,
       playerId: storedPlayerId
     });
+  });
+
+  renameTeamBtn.addEventListener('click', () => {
+    const current = myTeamName.textContent || '';
+    const name = prompt('Nuovo nome della vostra squadra:', current);
+    if (name && name.trim() && name.trim() !== current) {
+      socket.emit('player:team:rename', { name: name.trim() });
+    }
   });
 
   changeTeamBtn.addEventListener('click', () => {

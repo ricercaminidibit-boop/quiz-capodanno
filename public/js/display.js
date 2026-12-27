@@ -5,7 +5,8 @@
     reveal: document.getElementById('question-view'),
     wheel: document.getElementById('wheel-view'),
     countdown: document.getElementById('countdown-view'),
-    podium: document.getElementById('podium-view')
+    podium: document.getElementById('podium-view'),
+    teamDraw: document.getElementById('team-draw-view')
   };
   const questionTypeBadge = document.getElementById('question-type-badge');
   const questionText = document.getElementById('question-text');
@@ -35,6 +36,9 @@
   const countdownLabel = document.querySelector('.countdown-label');
   const podiumStage = document.getElementById('podium-stage');
   const podiumRest = document.getElementById('podium-rest');
+  const revealPlayerName = document.getElementById('reveal-player-name');
+  const revealCards = document.getElementById('reveal-cards');
+  const revealResult = document.getElementById('reveal-result');
 
   const TYPE_LABEL = { classic: '❓ Domanda', song: '🎵 Indovina la canzone', image: '🖼️ Indovina l\'immagine' };
   const BLUR_STEPS = [40, 32, 24, 14, 6, 0];
@@ -45,6 +49,8 @@
   let lastSongToken = null;
   let wheelHideTimer = null;
   let showingWheel = false;
+  let showingReveal = false;
+  const revealQueue = [];
 
   startFireworks(fireworksCanvas, { density: 0.5 });
 
@@ -243,7 +249,7 @@
       stopCountdown(true);
     }
 
-    if (showingWheel) return; // wheel overlay takes priority while active
+    if (showingWheel || showingReveal) return; // overlay takes priority while active
 
     if (state.podium) {
       renderPodium(state.teams);
@@ -331,6 +337,56 @@
     });
   }
 
+  // ---------- Team reveal (fake random draw) ----------
+  function processRevealQueue() {
+    if (showingReveal || !revealQueue.length) return;
+    if (lastKnownState && lastKnownState.countdown && lastKnownState.countdown.active) return; // midnight takes priority
+    const d = revealQueue.shift();
+    runTeamReveal(d);
+  }
+
+  function runTeamReveal(d) {
+    const teams = (lastKnownState && lastKnownState.teams) || [];
+    const targetIndex = teams.findIndex(t => t.id === d.teamId);
+    if (targetIndex === -1) { processRevealQueue(); return; }
+
+    showingReveal = true;
+    setView('teamDraw');
+    revealPlayerName.textContent = d.playerName;
+    revealResult.style.display = 'none';
+    revealCards.innerHTML = teams.map(t => `
+      <div class="reveal-card" data-team="${t.id}">
+        <div class="reveal-dot" style="background:${t.color}"></div>
+        <div class="reveal-name">${escapeHtml(t.name)}</div>
+      </div>`).join('');
+    const cards = [...revealCards.querySelectorAll('.reveal-card')];
+
+    let steps = 16;
+    const stepDelayBase = 90;
+    function tick() {
+      cards.forEach(c => c.classList.remove('active'));
+      if (steps <= 0) {
+        cards[targetIndex].classList.add('active', 'landed');
+        revealResult.textContent = `🎊 ${d.playerName} è nella ${d.teamName}!`;
+        revealResult.style.display = '';
+        sfxCorrect();
+        confettiBurst(confettiCanvas, { colors: [d.teamColor, '#f5c542', '#fff'] });
+        setTimeout(() => {
+          showingReveal = false;
+          if (lastKnownState) render(lastKnownState);
+          processRevealQueue();
+        }, 2400);
+        return;
+      }
+      const idx = Math.floor(Math.random() * cards.length);
+      cards[idx].classList.add('active');
+      tone(300 + idx * 90, 0, 0.05, 'square', 0.12);
+      steps--;
+      setTimeout(tick, stepDelayBase + (16 - steps) * 14);
+    }
+    tick();
+  }
+
   let lastKnownState = null;
   const socket = io();
   socket.on('connect', () => socket.emit('hello', { role: 'display' }));
@@ -344,8 +400,10 @@
       return;
     }
     render(state);
+    processRevealQueue();
   });
 
+  socket.on('fx:teamReveal', (d) => { revealQueue.push(d); processRevealQueue(); });
   socket.on('fx:buzz', (d) => { flashChip(d.teamId, 'flash-buzz'); sfxBuzz(); });
   socket.on('fx:correct', (d) => {
     flashChip(d.teamId, 'flash-correct');

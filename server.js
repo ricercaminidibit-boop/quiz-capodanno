@@ -118,6 +118,7 @@ app.get('/api/backup', (req, res) => {
     exportedAt: Date.now(),
     teams: db.get('teams').value(),
     players: db.get('players').value(),
+    roster: db.get('roster').value(),
     questions: db.get('questions').value(),
     wheel: db.get('wheel').value(),
     settings: db.get('settings').value(),
@@ -138,6 +139,7 @@ app.post('/api/restore', express.json({ limit: '60mb' }), (req, res) => {
     }
     if (Array.isArray(b.teams)) db.set('teams', b.teams).write();
     if (Array.isArray(b.players)) db.set('players', b.players).write();
+    if (Array.isArray(b.roster)) db.set('roster', b.roster).write();
     if (Array.isArray(b.questions)) db.set('questions', b.questions).write();
     if (b.wheel && Array.isArray(b.wheel.segments)) db.set('wheel', b.wheel).write();
     if (b.settings) db.set('settings', b.settings).write();
@@ -231,7 +233,11 @@ function publicState() {
     countdown,
     podium: podiumVisible,
     teams: db.get('teams').value(),
-    settings: db.get('settings').value()
+    settings: db.get('settings').value(),
+    rosterActive: !!db.get('settings.rosterEnabled').value() && db.get('roster').value().length > 0,
+    rosterAvailable: db.get('roster').value()
+      .filter(r => !r.claimedPlayerId)
+      .map(r => ({ id: r.id, name: r.name }))
   };
 }
 
@@ -245,7 +251,8 @@ function adminState() {
       ...p,
       online: [...connectedPlayers.values()].some(c => c.playerId === p.id)
     })),
-    onlineTeamIds: [...onlineTeamIds]
+    onlineTeamIds: [...onlineTeamIds],
+    roster: db.get('roster').value()
   };
 }
 
@@ -405,6 +412,7 @@ io.on('connection', (socket) => {
   onAdmin('admin:team:delete', ({ teamId } = {}) => {
     db.get('teams').remove({ id: teamId }).write();
     db.get('players').remove({ teamId }).write();
+    db.get('roster').remove({ teamId }).write();
     round.buzzOrder = round.buzzOrder.filter(b => b.teamId !== teamId);
     round.excludedTeams = round.excludedTeams.filter(id => id !== teamId);
     broadcastAll();
@@ -412,6 +420,64 @@ io.on('connection', (socket) => {
 
   onAdmin('admin:player:delete', ({ playerId } = {}) => {
     db.get('players').remove({ id: playerId }).write();
+    const roster = db.get('roster').value();
+    const entry = roster.find(r => r.claimedPlayerId === playerId);
+    if (entry) entry.claimedPlayerId = null;
+    db.set('roster', roster).write();
+    broadcastAll();
+  });
+
+  // ---------- Estrazione a sorpresa (elenco nomi preimpostato) ----------
+  onAdmin('admin:roster:set', ({ entries } = {}) => {
+    if (!Array.isArray(entries)) return;
+    const existing = db.get('roster').value();
+    const existingByKey = new Map(existing.map(r => [r.name + '::' + r.teamId, r]));
+    const next = entries.map(({ name, teamId }) => {
+      name = String(name || '').trim().slice(0, 40);
+      if (!name || !teamId || !findTeam(teamId)) return null;
+      const key = name + '::' + teamId;
+      return existingByKey.get(key) || { id: nanoid(8), name, teamId, claimedPlayerId: null };
+    }).filter(Boolean);
+    for (let i = next.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [next[i], next[j]] = [next[j], next[i]];
+    }
+    db.set('roster', next).write();
+    db.set('settings.rosterEnabled', true).write();
+    broadcastAll();
+  });
+
+  onAdmin('admin:roster:clear', () => {
+    db.set('settings.rosterEnabled', false).write();
+    broadcastAll();
+  });
+
+  socket.on('player:claimRoster', ({ rosterId } = {}) => {
+    const entry = db.get('roster').find({ id: rosterId }).value();
+    if (!entry) { socket.emit('player:claimError', { message: 'Nome non disponibile: qualcuno potrebbe averlo appena scelto.' }); return; }
+    if (entry.claimedPlayerId) { socket.emit('player:claimError', { message: 'Questo nome è già stato scelto da qualcun altro.' }); return; }
+    const team = findTeam(entry.teamId);
+    if (!team) { socket.emit('player:claimError', { message: 'Squadra non trovata.' }); return; }
+
+    const player = { id: nanoid(10), name: entry.name, teamId: team.id, createdAt: Date.now() };
+    db.get('players').push(player).write();
+    db.get('roster').find({ id: rosterId }).assign({ claimedPlayerId: player.id }).write();
+
+    connectedPlayers.set(socket.id, { playerId: player.id, teamId: team.id });
+    socket.data.playerId = player.id;
+    socket.join('players');
+    socket.emit('player:session', { playerId: player.id, name: player.name, teamId: team.id });
+
+    io.to('game').emit('fx:teamReveal', { playerName: player.name, teamId: team.id, teamName: team.name, teamColor: team.color });
+    broadcastAll();
+  });
+
+  socket.on('player:team:rename', ({ name } = {}) => {
+    const info = connectedPlayers.get(socket.id);
+    if (!info) return;
+    name = String(name || '').trim().slice(0, 30);
+    if (!name) return;
+    db.get('teams').find({ id: info.teamId }).assign({ name }).write();
     broadcastAll();
   });
 
