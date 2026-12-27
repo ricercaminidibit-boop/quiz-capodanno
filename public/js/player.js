@@ -36,6 +36,7 @@
   const catQuestionCard = document.getElementById('cat-question-card');
   const catQuestionBadge = document.getElementById('cat-question-badge');
   const catQuestionText = document.getElementById('cat-question-text');
+  const catQuestionImage = document.getElementById('cat-question-image');
   const catTimerFill = document.getElementById('cat-timer-fill');
   const catResponderView = document.getElementById('cat-responder-view');
   const catOptionsList = document.getElementById('cat-options-list');
@@ -452,6 +453,12 @@
       catQuestionBadge.textContent = `${meta.emoji || ''} ${meta.label || ''}`;
       const q = cat.question;
       catQuestionText.textContent = q ? q.text : '';
+      if (q && q.imageAssetUrl) {
+        catQuestionImage.src = q.imageAssetUrl;
+        catQuestionImage.style.display = '';
+      } else {
+        catQuestionImage.style.display = 'none';
+      }
       const revealed = cat.phase === 'reveal';
       const mySub = cat.submissions[myTeamId];
 

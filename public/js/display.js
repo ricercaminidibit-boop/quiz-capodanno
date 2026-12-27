@@ -74,6 +74,7 @@
   let lastSongToken = null;
   let lastCatSongToken = null;
   const categoryAudioBadge = document.getElementById('category-audio-badge');
+  const categoryQuestionImage = document.getElementById('category-question-image');
   let wheelHideTimer = null;
   let showingWheel = false;
   let showingReveal = false;
@@ -463,6 +464,13 @@
     }).join('') : '';
     if (revealed && q && q.type === 'open' && cat.referenceAnswer) {
       categoryOptionsList.innerHTML = `<div class="category-option correct">✅ ${escapeHtml(cat.referenceAnswer)}</div>`;
+    }
+
+    if (q && q.imageAssetUrl) {
+      categoryQuestionImage.src = q.imageAssetUrl;
+      categoryQuestionImage.style.display = '';
+    } else {
+      categoryQuestionImage.style.display = 'none';
     }
 
     if (q && q.type === 'open' && q.audioAssetUrl) {

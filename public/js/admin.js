@@ -140,7 +140,7 @@
 
   $('q-type').addEventListener('change', () => {
     const t = $('q-type').value;
-    $('q-image-field').style.display = t === 'image' ? '' : 'none';
+    $('q-image-field').style.display = (t === 'image' || t === 'open') ? '' : 'none';
     $('q-audio-field').style.display = (t === 'song' || t === 'open') ? '' : 'none';
     $('q-multiple-field').style.display = t === 'multiple' ? '' : 'none';
     $('q-open-field').style.display = t === 'open' ? '' : 'none';
@@ -241,7 +241,7 @@
 
     const payload = {
       type, text, answer, points,
-      imageAssetUrl: type === 'image' ? uploadedImageUrl : null,
+      imageAssetUrl: (type === 'image' || type === 'open') ? uploadedImageUrl : null,
       audioAssetUrl: (type === 'song' || type === 'open') ? uploadedAudioUrl : null,
       category: type === 'multiple' ? $('q-category').value : (type === 'open' ? $('q-open-category').value : undefined),
       options: type === 'multiple' ? optionsLocal.map(o => o.trim()).filter(Boolean) : undefined,
