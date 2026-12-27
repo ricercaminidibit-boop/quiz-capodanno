@@ -2,7 +2,7 @@
   const $ = (id) => document.getElementById(id);
   const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-  const TYPE_EMOJI = { classic: '❓', song: '🎵', image: '🖼️', multiple: '🧩', open: '✍️' };
+  const TYPE_EMOJI = { classic: '❓', song: '🎵', image: '🖼️', circuit: '🔌', multiple: '🧩', open: '✍️' };
   const CATEGORY_META = {
     lingue: { label: 'Lingue', color: '#f4a6a6', emoji: '🗣️' },
     cg: { label: 'Cultura Generale', color: '#ffcf9e', emoji: '🧠' },

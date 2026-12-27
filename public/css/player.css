@@ -96,3 +96,18 @@
   opacity: 0.35;
   text-decoration: line-through;
 }
+
+.circuit-widget { background: rgba(255,255,255,0.05); border-radius: 14px; padding: 10px 6px; margin-bottom: 16px; }
+.circuit-widget svg { display: block; width: 100%; height: auto; }
+.circuit-box { stroke: rgba(255,255,255,0.45); fill: none; }
+.circuit-wire { stroke: rgba(255,255,255,0.3); transition: stroke 0.2s; }
+.circuit-wire.on { stroke: var(--gold); }
+.circuit-label { fill: #fff; font-size: 20px; font-weight: 800; }
+.circuit-lamp { stroke: rgba(255,255,255,0.45); fill: transparent; transition: fill 0.2s, stroke 0.2s; }
+.circuit-lamp.on { fill: #f5c542; stroke: #ba7517; }
+.circuit-controls { display: flex; gap: 8px; justify-content: center; margin-top: 10px; flex-wrap: wrap; }
+.circuit-btn {
+  padding: 10px 16px; border-radius: 10px; border: 2px solid rgba(255,255,255,0.25);
+  background: rgba(255,255,255,0.08); color: #fff; font-weight: 800; font-size: 1rem; cursor: pointer;
+}
+.circuit-btn.active { background: var(--gold); color: #1a1a1a; border-color: var(--gold); }

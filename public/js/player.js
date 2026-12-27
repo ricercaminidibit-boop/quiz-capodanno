@@ -16,6 +16,8 @@
   const buzzBtn = document.getElementById('buzz-btn');
   const buzzLabel = document.getElementById('buzz-label');
   const statusLine = document.getElementById('status-line');
+  const circuitWrap = document.getElementById('circuit-wrap');
+  let circuitRenderedForQ = null;
   const myTeamDot = document.getElementById('my-team-dot');
   const myTeamName = document.getElementById('my-team-name');
   const myPlayerName = document.getElementById('my-player-name');
@@ -293,6 +295,18 @@
     myTeamName.textContent = myTeam.name;
     myTeamScore.textContent = `${myTeam.score} pt`;
 
+    const isCircuit = state.phase === 'question' && state.question && state.question.type === 'circuit';
+    circuitWrap.style.display = isCircuit ? '' : 'none';
+    if (isCircuit) {
+      if (circuitRenderedForQ !== state.question.id) {
+        circuitRenderedForQ = state.question.id;
+        circuitWrap.innerHTML = circuitWidgetMarkup();
+        initCircuitWidget(circuitWrap);
+      }
+    } else {
+      circuitRenderedForQ = null;
+    }
+
     buzzBtn.classList.remove('locked-mine', 'excluded', 'pulse');
     buzzBtn.disabled = true;
 
@@ -520,5 +534,63 @@
       stopCatTimer();
       catExhaustedCard.style.display = '';
     }
+  }
+
+  function circuitWidgetMarkup() {
+    return `
+      <svg width="100%" viewBox="0 0 680 240" role="img">
+        <title>Circuito logico</title>
+        <desc>A e B entrano in una porta AND, C in una porta NOT; le due uscite entrano in una porta OR che produce Y.</desc>
+        <g fill="none" stroke-width="2.5">
+          <path class="circuit-wire" data-wire="a" d="M100 60H220"></path>
+          <path class="circuit-wire" data-wire="b" d="M100 100H220"></path>
+          <path class="circuit-wire" data-wire="c" d="M100 190H225"></path>
+          <path class="circuit-wire" data-wire="and" d="M290 80H360V120H414"></path>
+          <path class="circuit-wire" data-wire="not" d="M282 190H360V150H414"></path>
+          <path class="circuit-wire" data-wire="y" d="M480 135H560"></path>
+        </g>
+        <g stroke-width="1">
+          <path class="circuit-box" d="M220 45H255C302 45 302 115 255 115H220Z"></path>
+          <path class="circuit-box" d="M225 170L270 190L225 210Z"></path>
+          <circle class="circuit-box" cx="276" cy="190" r="6"></circle>
+          <path class="circuit-box" d="M405 105Q455 105 480 135Q455 165 405 165Q425 135 405 105Z"></path>
+        </g>
+        <text class="circuit-label" x="80" y="65">A</text>
+        <text class="circuit-label" x="80" y="105">B</text>
+        <text class="circuit-label" x="80" y="195">C</text>
+        <circle class="circuit-lamp" data-lamp cx="580" cy="135" r="20" stroke-width="2"></circle>
+        <text class="circuit-label" x="612" y="140">Y</text>
+      </svg>
+      <div class="circuit-controls">
+        <button class="circuit-btn" data-k="a">A = 0</button>
+        <button class="circuit-btn" data-k="b">B = 0</button>
+        <button class="circuit-btn" data-k="c">C = 0</button>
+      </div>`;
+  }
+
+  function initCircuitWidget(root) {
+    if (!root) return;
+    const s = { a: 0, b: 0, c: 0 };
+    const lamp = root.querySelector('[data-lamp]');
+    function setWire(k, v) {
+      const el = root.querySelector(`[data-wire="${k}"]`);
+      if (el) el.classList.toggle('on', !!v);
+    }
+    function draw() {
+      const and = s.a & s.b, not = s.c ^ 1, y = and | not;
+      setWire('a', s.a); setWire('b', s.b); setWire('c', s.c);
+      setWire('and', and); setWire('not', not); setWire('y', y);
+      if (lamp) lamp.classList.toggle('on', !!y);
+    }
+    root.querySelectorAll('.circuit-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const k = btn.dataset.k;
+        s[k] ^= 1;
+        btn.textContent = `${k.toUpperCase()} = ${s[k]}`;
+        btn.classList.toggle('active', !!s[k]);
+        draw();
+      });
+    });
+    draw();
   }
 })();

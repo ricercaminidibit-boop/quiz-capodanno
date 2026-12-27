@@ -890,7 +890,7 @@ io.on('connection', (socket) => {
 
   // ---------- Admin: questions ----------
   onAdmin('admin:question:add', (q = {}) => {
-    const type = ['classic', 'song', 'image', 'multiple', 'open'].includes(q.type) ? q.type : 'classic';
+    const type = ['classic', 'song', 'image', 'circuit', 'multiple', 'open'].includes(q.type) ? q.type : 'classic';
     const question = {
       id: nanoid(10),
       type,
@@ -1090,7 +1090,7 @@ io.on('connection', (socket) => {
   onAdmin('admin:question:bulkAdd', ({ questions } = {}) => {
     if (!Array.isArray(questions) || !questions.length) return;
     const toAdd = questions.slice(0, 200).map(q => {
-      const type = ['classic', 'song', 'image', 'multiple', 'open'].includes(q.type) ? q.type : 'classic';
+      const type = ['classic', 'song', 'image', 'circuit', 'multiple', 'open'].includes(q.type) ? q.type : 'classic';
       const out = {
         id: nanoid(10),
         type,
