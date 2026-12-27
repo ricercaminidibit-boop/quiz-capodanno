@@ -212,7 +212,9 @@ function freshCatRound() {
     currentQuestionId: null,
     teamDeadlines: {}, // teamId -> timestamp ms
     submissions: {}, // teamId -> { optionIndex, correct, timedOut, submittedAt }
-    timers: {} // teamId -> Timeout (not broadcast)
+    timers: {}, // teamId -> Timeout (not broadcast)
+    songPlaying: false,
+    songToken: null
   };
 }
 let catRound = freshCatRound();
@@ -246,15 +248,15 @@ function scheduleCatTimeout(teamId) {
   const delay = Math.max(50, catRound.teamDeadlines[teamId] - Date.now());
   catRound.timers[teamId] = setTimeout(() => {
     if (catRound.submissions[teamId]) return;
-    catRound.submissions[teamId] = { optionIndex: null, correct: false, timedOut: true, submittedAt: Date.now() };
+    catRound.submissions[teamId] = { optionIndex: null, answerText: '', correct: false, pointsAwarded: 0, timedOut: true, submittedAt: Date.now() };
     finishCatQuestionIfComplete();
     if (catRound.phase === 'question') broadcastAll();
   }, delay);
 }
 
-function publicMultipleQuestion(q) {
+function publicCategoryQuestion(q) {
   if (!q) return null;
-  const { correctIndex, ...rest } = q;
+  const { correctIndex, referenceAnswer, ...rest } = q;
   return rest;
 }
 
@@ -268,7 +270,7 @@ function catPublicState() {
     wheelSegments: remainingCategories(),
     wheelResultIndex: catRound.wheelResultIndex,
     wheelSpinToken: catRound.wheelSpinToken,
-    question: publicMultipleQuestion(q),
+    question: publicCategoryQuestion(q),
     responders: Object.fromEntries(Object.entries(catRound.responders).map(([teamId, playerId]) => {
       const p = db.get('players').find({ id: playerId }).value();
       return [teamId, { playerId, playerName: p ? p.name : '?' }];
@@ -277,9 +279,12 @@ function catPublicState() {
     submissions: Object.fromEntries(Object.entries(catRound.submissions).map(([tid, s]) => [
       tid, revealed ? s : { submitted: true, timedOut: !!s.timedOut }
     ])),
-    correctIndex: revealed && q ? q.correctIndex : null,
+    correctIndex: revealed && q && q.type === 'multiple' ? q.correctIndex : null,
+    referenceAnswer: revealed && q && q.type === 'open' ? (q.referenceAnswer || null) : null,
     questionsLeftInCategory: catRound.queue.length,
-    timeLimitMs: catRound.categoryKey ? categoryTimeLimitMs(catRound.categoryKey) : null
+    timeLimitMs: catRound.categoryKey ? categoryTimeLimitMs(catRound.categoryKey) : null,
+    songPlaying: catRound.songPlaying,
+    songToken: catRound.songToken
   };
 }
 
@@ -620,7 +625,7 @@ io.on('connection', (socket) => {
     catRound.responders = {};
     catRound.visibility = {};
     catRound.queue = shuffleArray(
-      db.get('questions').value().filter(q => q.type === 'multiple' && q.category === pick.key).map(q => q.id)
+      db.get('questions').value().filter(q => ['multiple', 'open'].includes(q.type) && q.category === pick.key).map(q => q.id)
     );
     catRound.currentQuestionId = null;
     catRound.teamDeadlines = {};
@@ -644,6 +649,8 @@ io.on('connection', (socket) => {
     const qId = catRound.queue.shift();
     catRound.currentQuestionId = qId;
     catRound.submissions = {};
+    catRound.songPlaying = false;
+    catRound.songToken = nanoid(6);
     const limitMs = categoryTimeLimitMs(catRound.categoryKey);
     const now = Date.now();
     db.get('teams').value().forEach(t => {
@@ -693,7 +700,7 @@ io.on('connection', (socket) => {
     broadcastAll();
   });
 
-  socket.on('player:category:answer', ({ optionIndex } = {}) => {
+  socket.on('player:category:answer', ({ optionIndex, answerText } = {}) => {
     const info = connectedPlayers.get(socket.id);
     if (!info) return;
     if (catRound.phase !== 'question') return;
@@ -702,13 +709,20 @@ io.on('connection', (socket) => {
     const q = db.get('questions').find({ id: catRound.currentQuestionId }).value();
     if (!q) return;
     const now = Date.now();
-    const correct = Number(optionIndex) === q.correctIndex;
-    catRound.submissions[info.teamId] = { optionIndex: Number(optionIndex), correct, timedOut: false, submittedAt: now };
-    if (catRound.timers[info.teamId]) { clearTimeout(catRound.timers[info.teamId]); delete catRound.timers[info.teamId]; }
-    if (correct) {
-      const team = findTeam(info.teamId);
-      if (team) db.get('teams').find({ id: info.teamId }).assign({ score: (team.score || 0) + (q.points || 10) }).write();
+    let correct = null;
+    if (q.type === 'open') {
+      const text = String(answerText || '').trim().slice(0, 300);
+      if (!text) return;
+      catRound.submissions[info.teamId] = { answerText: text, correct: null, pointsAwarded: 0, timedOut: false, submittedAt: now };
+    } else {
+      correct = Number(optionIndex) === q.correctIndex;
+      catRound.submissions[info.teamId] = { optionIndex: Number(optionIndex), correct, timedOut: false, submittedAt: now };
+      if (correct) {
+        const team = findTeam(info.teamId);
+        if (team) db.get('teams').find({ id: info.teamId }).assign({ score: (team.score || 0) + (q.points || 10) }).write();
+      }
     }
+    if (catRound.timers[info.teamId]) { clearTimeout(catRound.timers[info.teamId]); delete catRound.timers[info.teamId]; }
     let halved = false;
     db.get('teams').value().forEach(t => {
       if (t.id === info.teamId) return;
@@ -733,6 +747,40 @@ io.on('connection', (socket) => {
     broadcastAdmin();
   });
 
+  onAdmin('admin:category:song:play', () => {
+    catRound.songPlaying = true;
+    broadcastPublic();
+  });
+
+  onAdmin('admin:category:song:pause', () => {
+    catRound.songPlaying = false;
+    broadcastPublic();
+  });
+
+  onAdmin('admin:category:song:stop', () => {
+    catRound.songPlaying = false;
+    catRound.songToken = nanoid(6);
+    broadcastPublic();
+  });
+
+  onAdmin('admin:category:judgeOpen', ({ teamId, correct } = {}) => {
+    if (catRound.phase !== 'reveal') return;
+    const q = db.get('questions').find({ id: catRound.currentQuestionId }).value();
+    if (!q || q.type !== 'open') return;
+    const sub = catRound.submissions[teamId];
+    if (!sub) return;
+    const team = findTeam(teamId);
+    if (!team) return;
+    const prevAwarded = sub.pointsAwarded || 0;
+    const newAwarded = correct ? (q.points || 10) : 0;
+    if (newAwarded !== prevAwarded) {
+      db.get('teams').find({ id: teamId }).assign({ score: (team.score || 0) - prevAwarded + newAwarded }).write();
+    }
+    sub.correct = !!correct;
+    sub.pointsAwarded = newAwarded;
+    broadcastAll();
+  });
+
   onAdmin('admin:team:score', ({ teamId, delta } = {}) => {
     const team = findTeam(teamId);
     if (!team) return;
@@ -749,7 +797,7 @@ io.on('connection', (socket) => {
 
   // ---------- Admin: questions ----------
   onAdmin('admin:question:add', (q = {}) => {
-    const type = ['classic', 'song', 'image', 'multiple'].includes(q.type) ? q.type : 'classic';
+    const type = ['classic', 'song', 'image', 'multiple', 'open'].includes(q.type) ? q.type : 'classic';
     const question = {
       id: nanoid(10),
       type,
@@ -765,13 +813,17 @@ io.on('connection', (socket) => {
       question.options = Array.isArray(q.options) ? q.options.map(o => String(o || '').slice(0, 200)).slice(0, 6).filter(Boolean) : [];
       question.correctIndex = Number.isInteger(q.correctIndex) && q.correctIndex < question.options.length ? q.correctIndex : 0;
     }
+    if (type === 'open') {
+      question.category = CATEGORIES.some(c => c.key === q.category) ? q.category : CATEGORIES[0].key;
+      question.referenceAnswer = String(q.referenceAnswer || '').slice(0, 300);
+    }
     db.get('questions').push(question).write();
     broadcastAdmin();
   });
 
   onAdmin('admin:question:update', ({ id, ...fields } = {}) => {
     if (!id) return;
-    const allowed = ['type', 'text', 'answer', 'points', 'imageAssetUrl', 'audioAssetUrl', 'category', 'options', 'correctIndex'];
+    const allowed = ['type', 'text', 'answer', 'points', 'imageAssetUrl', 'audioAssetUrl', 'category', 'options', 'correctIndex', 'referenceAnswer'];
     const patch = {};
     for (const k of allowed) if (k in fields) patch[k] = fields[k];
     if (patch.options) patch.options = patch.options.map(o => String(o || '').slice(0, 200)).slice(0, 6).filter(Boolean);
@@ -941,7 +993,7 @@ io.on('connection', (socket) => {
   onAdmin('admin:question:bulkAdd', ({ questions } = {}) => {
     if (!Array.isArray(questions) || !questions.length) return;
     const toAdd = questions.slice(0, 200).map(q => {
-      const type = ['classic', 'song', 'image', 'multiple'].includes(q.type) ? q.type : 'classic';
+      const type = ['classic', 'song', 'image', 'multiple', 'open'].includes(q.type) ? q.type : 'classic';
       const out = {
         id: nanoid(10),
         type,
@@ -956,6 +1008,10 @@ io.on('connection', (socket) => {
         out.category = CATEGORIES.some(c => c.key === q.category) ? q.category : CATEGORIES[0].key;
         out.options = Array.isArray(q.options) ? q.options.map(o => String(o || '').slice(0, 200)).slice(0, 6).filter(Boolean) : [];
         out.correctIndex = Number.isInteger(q.correctIndex) && q.correctIndex < out.options.length ? q.correctIndex : 0;
+      }
+      if (type === 'open') {
+        out.category = CATEGORIES.some(c => c.key === q.category) ? q.category : CATEGORIES[0].key;
+        out.referenceAnswer = String(q.referenceAnswer || '').slice(0, 300);
       }
       return out;
     }).filter(q => q.text);

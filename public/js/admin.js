@@ -2,7 +2,7 @@
   const $ = (id) => document.getElementById(id);
   const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-  const TYPE_EMOJI = { classic: '❓', song: '🎵', image: '🖼️', multiple: '🧩' };
+  const TYPE_EMOJI = { classic: '❓', song: '🎵', image: '🖼️', multiple: '🧩', open: '✍️' };
   const CATEGORY_META = {
     lingue: { label: 'Lingue', color: '#f4a6a6', emoji: '🗣️' },
     cg: { label: 'Cultura Generale', color: '#ffcf9e', emoji: '🧠' },
@@ -141,9 +141,10 @@
   $('q-type').addEventListener('change', () => {
     const t = $('q-type').value;
     $('q-image-field').style.display = t === 'image' ? '' : 'none';
-    $('q-audio-field').style.display = t === 'song' ? '' : 'none';
+    $('q-audio-field').style.display = (t === 'song' || t === 'open') ? '' : 'none';
     $('q-multiple-field').style.display = t === 'multiple' ? '' : 'none';
-    $('q-answer-field').style.display = t === 'multiple' ? 'none' : '';
+    $('q-open-field').style.display = t === 'open' ? '' : 'none';
+    $('q-answer-field').style.display = (t === 'multiple' || t === 'open') ? 'none' : '';
   });
 
   $('q-image-file').addEventListener('change', async (e) => {
@@ -186,6 +187,8 @@
     uploadedImageUrl = null;
     uploadedAudioUrl = null;
     $('q-category').value = 'lingue';
+    $('q-open-category').value = 'lingue';
+    $('q-reference-answer').value = '';
     optionsLocal = ['', '', '', ''];
     correctIndexLocal = 0;
     renderOptionsEditor();
@@ -209,6 +212,10 @@
       optionsLocal = (q.options && q.options.length ? [...q.options] : ['', '', '', '']);
       correctIndexLocal = Number.isInteger(q.correctIndex) ? q.correctIndex : 0;
       renderOptionsEditor();
+    }
+    if (q.type === 'open') {
+      $('q-open-category').value = q.category || 'lingue';
+      $('q-reference-answer').value = q.referenceAnswer || '';
     }
     $('add-question-btn').textContent = '💾 Salva modifiche';
     $('cancel-edit-btn').style.display = '';
@@ -235,10 +242,11 @@
     const payload = {
       type, text, answer, points,
       imageAssetUrl: type === 'image' ? uploadedImageUrl : null,
-      audioAssetUrl: type === 'song' ? uploadedAudioUrl : null,
-      category: type === 'multiple' ? $('q-category').value : undefined,
+      audioAssetUrl: (type === 'song' || type === 'open') ? uploadedAudioUrl : null,
+      category: type === 'multiple' ? $('q-category').value : (type === 'open' ? $('q-open-category').value : undefined),
       options: type === 'multiple' ? optionsLocal.map(o => o.trim()).filter(Boolean) : undefined,
-      correctIndex: type === 'multiple' ? correctIndexLocal : undefined
+      correctIndex: type === 'multiple' ? correctIndexLocal : undefined,
+      referenceAnswer: type === 'open' ? $('q-reference-answer').value.trim() : undefined
     };
 
     if (editingQuestionId) {
@@ -289,9 +297,11 @@
       list.innerHTML = '<p class="muted">Nessuna domanda ancora. Aggiungine una qui sopra.</p>';
     } else {
       list.innerHTML = adm.questions.map(q => {
-        const cat = q.type === 'multiple' ? CATEGORY_META[q.category] : null;
+        const cat = (q.type === 'multiple' || q.type === 'open') ? CATEGORY_META[q.category] : null;
         const subtitle = q.type === 'multiple'
           ? `${cat ? cat.emoji + ' ' + cat.label : ''} · Corretta: ${escapeHtml((q.options || [])[q.correctIndex] || '?')} · ${q.points} pt`
+          : q.type === 'open'
+          ? `${cat ? cat.emoji + ' ' + cat.label : ''} · Risposta di riferimento: ${escapeHtml(q.referenceAnswer || '?')} · ${q.points} pt`
           : `Risposta: ${escapeHtml(q.answer)} · ${q.points} pt`;
         return `
         <div class="list-item">
@@ -300,7 +310,7 @@
             <div>${escapeHtml(q.text)}</div>
             <div class="muted" style="font-size:0.85rem;">${subtitle}</div>
           </div>
-          ${q.type === 'multiple' ? '' : `<button class="btn" data-select="${q.id}">Carica ▶️</button>`}
+          ${(q.type === 'multiple' || q.type === 'open') ? '' : `<button class="btn" data-select="${q.id}">Carica ▶️</button>`}
           <button class="icon-btn" data-edit="${q.id}" title="Modifica">✎</button>
           <button class="icon-btn" data-delete="${q.id}" title="Elimina">✕</button>
         </div>`;
@@ -320,7 +330,7 @@
 
     const sel = $('question-select');
     const prev = sel.value;
-    sel.innerHTML = adm.questions.filter(q => q.type !== 'multiple').map(q =>
+    sel.innerHTML = adm.questions.filter(q => q.type !== 'multiple' && q.type !== 'open').map(q =>
       `<option value="${q.id}">${TYPE_EMOJI[q.type] || '❓'} ${escapeHtml(q.text.slice(0, 50))}</option>`
     ).join('') || '<option value="">(nessuna domanda)</option>';
     if (prev) sel.value = prev;
@@ -699,7 +709,8 @@
         const sub = cat.submissions[t.id];
         const vis = adm.categoryVisibility[t.id];
         const visBadge = (vis && vis.hidden && !sub) ? ' <span style="color:#ff8a8a;">⚠️ ha lasciato l\'app</span>' : '';
-        let status;
+        const isOpen = q && q.type === 'open';
+        let status, judgeBtns = '';
         if (!sub && revealed) {
           status = '— nessuna risposta';
         } else if (!sub) {
@@ -708,19 +719,36 @@
         } else if (sub.timedOut) {
           status = '⌛ tempo scaduto';
         } else if (revealed) {
-          status = sub.correct ? '✅ corretta' : `❌ sbagliata (${q && q.options ? escapeHtml(q.options[sub.optionIndex] ?? '?') : '?'})`;
+          if (isOpen) {
+            status = `✍️ "${escapeHtml(sub.answerText || '')}"`;
+            judgeBtns = `
+              <button class="btn" data-judge-correct="${t.id}" style="${sub.correct === true ? 'background:#2e7d32;' : ''} margin-left:8px;">✅ Giusta</button>
+              <button class="btn" data-judge-wrong="${t.id}" style="${sub.correct === false ? 'background:#c62828;' : ''}">❌ Sbagliata</button>`;
+          } else {
+            status = sub.correct ? '✅ corretta' : `❌ sbagliata (${q && q.options ? escapeHtml(q.options[sub.optionIndex] ?? '?') : '?'})`;
+          }
         } else {
           status = '✅ ha risposto';
         }
-        return `<div class="list-item"><span>${escapeHtml(t.name)}</span><div class="grow">${status}${visBadge}</div></div>`;
+        return `<div class="list-item"><span>${escapeHtml(t.name)}</span><div class="grow">${status}${visBadge}</div>${judgeBtns}</div>`;
       }).join('');
       const optionsHtml = q && q.options ? q.options.map((o, i) =>
         `<div class="list-item" style="${revealed && i === q.correctIndex ? 'background:#2e7d32;' : ''}">${i === q.correctIndex && revealed ? '✅ ' : ''}${escapeHtml(o)}</div>`
       ).join('') : '';
+      const refAnswerHtml = (q && q.type === 'open' && revealed)
+        ? `<div class="list-item" style="background:#2e7d32;">✅ Risposta di riferimento: ${escapeHtml(q.referenceAnswer || '?')}</div>` : '';
+      const audioHtml = (q && q.type === 'open' && q.audioAssetUrl) ? `
+        <div class="row" style="margin-top:10px;">
+          <button id="category-song-play-btn" class="btn">▶️ Play</button>
+          <button id="category-song-pause-btn" class="btn">⏸️ Pausa</button>
+          <button id="category-song-stop-btn" class="btn">⏹️ Stop</button>
+        </div>` : '';
       panel.innerHTML = `
         <div class="card">
           <h3>${q ? escapeHtml(q.text) : '(domanda non trovata)'}</h3>
+          ${audioHtml}
           ${optionsHtml}
+          ${refAnswerHtml}
         </div>
         <div class="card" style="margin-top:12px;">
           <h3>Risposte squadre</h3>
@@ -732,6 +760,15 @@
         </div>`;
       if (!revealed) $('category-force-reveal-btn').addEventListener('click', () => socket.emit('admin:category:forceReveal'));
       if (revealed) $('category-next-btn').addEventListener('click', () => socket.emit('admin:category:nextQuestion'));
+      if (audioHtml) {
+        $('category-song-play-btn').addEventListener('click', () => socket.emit('admin:category:song:play'));
+        $('category-song-pause-btn').addEventListener('click', () => socket.emit('admin:category:song:pause'));
+        $('category-song-stop-btn').addEventListener('click', () => socket.emit('admin:category:song:stop'));
+      }
+      panel.querySelectorAll('[data-judge-correct]').forEach(b => b.addEventListener('click', () =>
+        socket.emit('admin:category:judgeOpen', { teamId: b.dataset.judgeCorrect, correct: true })));
+      panel.querySelectorAll('[data-judge-wrong]').forEach(b => b.addEventListener('click', () =>
+        socket.emit('admin:category:judgeOpen', { teamId: b.dataset.judgeWrong, correct: false })));
       return;
     }
 

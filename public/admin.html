@@ -107,6 +107,7 @@
         <option value="song">🎵 Indovina la canzone</option>
         <option value="image">🖼️ Indovina l'immagine</option>
         <option value="multiple">🧩 Risposta multipla (modalità Categorie)</option>
+        <option value="open">✍️ Risposta libera scritta (modalità Categorie)</option>
       </select>
       <label>Domanda / testo mostrato</label>
       <textarea id="q-text" rows="2" placeholder="Es. In che anno è caduto il muro di Berlino?"></textarea>
@@ -126,6 +127,19 @@
         <label>Canzone (audio)</label>
         <input type="file" id="q-audio-file" accept="audio/*">
         <div id="q-audio-preview" class="preview-row"></div>
+      </div>
+      <div id="q-open-field" style="display:none;">
+        <label>Categoria</label>
+        <select id="q-open-category">
+          <option value="lingue">🗣️ Lingue</option>
+          <option value="cg">🧠 Cultura Generale</option>
+          <option value="musica">🎵 Musica</option>
+          <option value="logica">🧩 Logica</option>
+          <option value="scienza">🔬 Scienza</option>
+        </select>
+        <label>Risposta di riferimento (mostrata a te e in rivelazione)</label>
+        <input id="q-reference-answer" placeholder="Es. Zero">
+        <p class="muted" style="margin-top:4px;">Le squadre scrivono la risposta sul telefono: dovrai giudicarla tu corretta/sbagliata dal pannello.</p>
       </div>
       <div id="q-multiple-field" style="display:none;">
         <label>Categoria</label>

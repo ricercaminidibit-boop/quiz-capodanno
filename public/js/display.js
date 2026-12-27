@@ -72,6 +72,8 @@
   let audioCtx = null;
   let lastSpinToken = null;
   let lastSongToken = null;
+  let lastCatSongToken = null;
+  const categoryAudioBadge = document.getElementById('category-audio-badge');
   let wheelHideTimer = null;
   let showingWheel = false;
   let showingReveal = false;
@@ -459,13 +461,38 @@
       const isCorrect = revealed && i === cat.correctIndex;
       return `<div class="category-option${isCorrect ? ' correct' : ''}">${escapeHtml(o)}</div>`;
     }).join('') : '';
+    if (revealed && q && q.type === 'open' && cat.referenceAnswer) {
+      categoryOptionsList.innerHTML = `<div class="category-option correct">✅ ${escapeHtml(cat.referenceAnswer)}</div>`;
+    }
+
+    if (q && q.type === 'open' && q.audioAssetUrl) {
+      categoryAudioBadge.style.display = '';
+      const src = q.audioAssetUrl || '';
+      if (src && !songAudio.src.endsWith(src)) songAudio.src = src;
+      if (cat.songToken !== lastCatSongToken) {
+        lastCatSongToken = cat.songToken;
+        songAudio.currentTime = 0;
+      }
+      if (cat.songPlaying) { songAudio.play().catch(() => {}); categoryAudioBadge.textContent = '🎵 In riproduzione...'; }
+      else { songAudio.pause(); categoryAudioBadge.textContent = '🎵 Ascolta...'; }
+    } else {
+      categoryAudioBadge.style.display = 'none';
+      songAudio.pause();
+    }
 
     categoryTeamTimers.innerHTML = (state.teams || []).map(t => {
       const sub = cat.submissions[t.id];
       let statusText = '⏳ in attesa...';
       if (sub) {
         if (sub.timedOut) statusText = '⌛ tempo scaduto';
-        else if (revealed) statusText = sub.correct ? '✅ corretta!' : '❌ sbagliata';
+        else if (revealed) {
+          if (q && q.type === 'open') {
+            const quoted = `"${escapeHtml(sub.answerText || '')}"`;
+            statusText = sub.correct === null ? `⏳ in giudizio: ${quoted}` : (sub.correct ? `✅ corretta: ${quoted}` : `❌ sbagliata: ${quoted}`);
+          } else {
+            statusText = sub.correct ? '✅ corretta!' : '❌ sbagliata';
+          }
+        }
         else statusText = '✅ ha risposto';
       } else if (revealed) {
         statusText = '— nessuna risposta';
@@ -580,12 +607,13 @@
   socket.on('fx:wrong', (d) => { flashChip(d.teamId, 'flash-wrong'); d.timeout ? sfxTimeout() : sfxWrong(); });
   socket.on('fx:category:answered', (d) => {
     const row = categoryTeamTimers.querySelector(`[data-team="${d.teamId}"]`);
-    if (row) {
+    if (row && d.correct !== null) {
       const cls = d.correct ? 'flash-correct' : 'flash-wrong';
       row.classList.add(cls);
       setTimeout(() => row.classList.remove(cls), 900);
     }
-    d.correct ? sfxCorrect() : sfxWrong();
+    if (d.correct === null) tone(520, 0, 0.12, 'sine', 0.2);
+    else d.correct ? sfxCorrect() : sfxWrong();
     if (d.halved) {
       categoryTeamTimers.classList.add('halved-flash');
       tone(660, 0, 0.15, 'square', 0.18);

@@ -39,6 +39,8 @@
   const catTimerFill = document.getElementById('cat-timer-fill');
   const catResponderView = document.getElementById('cat-responder-view');
   const catOptionsList = document.getElementById('cat-options-list');
+  const catOpenInputWrap = document.getElementById('cat-open-input-wrap');
+  const catOpenInput = document.getElementById('cat-open-input');
   const catConfirmBtn = document.getElementById('cat-confirm-btn');
   const catWaitingView = document.getElementById('cat-waiting-view');
   const catRevealCard = document.getElementById('cat-reveal-card');
@@ -377,16 +379,31 @@
     });
   }
 
+  catOpenInput.addEventListener('input', () => {
+    if (catOpenInput.disabled) return;
+    catConfirmBtn.disabled = !catOpenInput.value.trim();
+  });
+
   catClaimBtn.addEventListener('click', () => {
     catClaimBtn.disabled = true;
     socket.emit('player:category:claim');
   });
 
   catConfirmBtn.addEventListener('click', () => {
-    if (catSelectedOption === null || catConfirmBtn.disabled) return;
-    catConfirmBtn.disabled = true;
-    catSubmittedQuestionId = lastState && lastState.category ? lastState.category.question && lastState.category.question.id : null;
-    socket.emit('player:category:answer', { optionIndex: catSelectedOption });
+    if (catConfirmBtn.disabled) return;
+    const q = lastState && lastState.category ? lastState.category.question : null;
+    if (q && q.type === 'open') {
+      const text = catOpenInput.value.trim();
+      if (!text) return;
+      catConfirmBtn.disabled = true;
+      catSubmittedQuestionId = q.id;
+      socket.emit('player:category:answer', { answerText: text });
+    } else {
+      if (catSelectedOption === null) return;
+      catConfirmBtn.disabled = true;
+      catSubmittedQuestionId = q ? q.id : null;
+      socket.emit('player:category:answer', { optionIndex: catSelectedOption });
+    }
     beep(500, 0.1, 'square');
     navigator.vibrate && navigator.vibrate(80);
   });
@@ -445,6 +462,7 @@
         catTimerFill.style.transform = 'scaleX(0)';
         catRevealCard.style.display = '';
         if (!mySub || mySub.timedOut) catRevealText.textContent = '⌛ Tempo scaduto, nessuna risposta inviata.';
+        else if (q && q.type === 'open' && mySub.correct === null) catRevealText.textContent = '⏳ Il conduttore sta giudicando la vostra risposta...';
         else catRevealText.textContent = mySub.correct ? '✅ Risposta corretta!' : '❌ Risposta sbagliata.';
         return;
       }
@@ -455,16 +473,21 @@
         catWaitingView.style.display = 'none';
         catResponderView.style.display = '';
         const alreadySubmitted = !!mySub || catSubmittedQuestionId === (q && q.id);
+        const isOpen = q && q.type === 'open';
+        catOptionsList.style.display = isOpen ? 'none' : '';
+        catOpenInputWrap.style.display = isOpen ? '' : 'none';
         if (q && catOptionsList.dataset.qid !== q.id) {
           catSelectedOption = null;
           catSubmittedQuestionId = null;
           catOptionsList.dataset.qid = q.id;
-          renderCatOptions(q, alreadySubmitted);
+          if (isOpen) { catOpenInput.value = ''; catOpenInput.disabled = alreadySubmitted; }
+          else renderCatOptions(q, alreadySubmitted);
         }
         if (alreadySubmitted) {
           catOptionsList.querySelectorAll('[data-opt]').forEach(b => (b.disabled = true));
+          catOpenInput.disabled = true;
         }
-        catConfirmBtn.disabled = alreadySubmitted || catSelectedOption === null;
+        catConfirmBtn.disabled = alreadySubmitted || (isOpen ? !catOpenInput.value.trim() : catSelectedOption === null);
         catConfirmBtn.textContent = alreadySubmitted ? '✅ Risposta inviata' : '✅ Conferma risposta';
       } else {
         catResponderView.style.display = 'none';
