@@ -771,6 +771,7 @@ io.on('connection', (socket) => {
     if (!q) return;
     const now = Date.now();
     let correct = null;
+    let catPointsAwarded = 0;
     if (q.type === 'open') {
       const text = String(answerText || '').trim().slice(0, 300);
       if (!text) return;
@@ -783,6 +784,7 @@ io.on('connection', (socket) => {
         if (team) db.get('teams').find({ id: info.teamId }).assign({ score: (team.score || 0) + (q.points || 10) }).write();
       }
       applyStreakUpdate(info.teamId, correct);
+      catPointsAwarded = correct ? (q.points || 10) : 0;
     }
     if (catRound.timers[info.teamId]) { clearTimeout(catRound.timers[info.teamId]); delete catRound.timers[info.teamId]; }
     let halved = false;
@@ -796,7 +798,13 @@ io.on('connection', (socket) => {
         halved = true;
       }
     });
-    io.to('game').emit('fx:category:answered', { teamId: info.teamId, correct, halved });
+    const answeredTeam = findTeam(info.teamId);
+    io.to('game').emit('fx:category:answered', {
+      teamId: info.teamId,
+      teamName: answeredTeam ? answeredTeam.name : '',
+      color: answeredTeam ? answeredTeam.color : null,
+      correct, halved, points: catPointsAwarded
+    });
     finishCatQuestionIfComplete();
     broadcastAll();
   });
@@ -844,6 +852,10 @@ io.on('connection', (socket) => {
       sub.streakApplied = true;
       applyStreakUpdate(teamId, !!correct);
     }
+    io.to('game').emit('fx:category:answered', {
+      teamId, teamName: team.name, color: team.color,
+      correct: !!correct, halved: false, points: newAwarded
+    });
     broadcastAll();
   });
 

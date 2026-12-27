@@ -163,40 +163,6 @@
   height: min(70vw, 520px);
 }
 
-#scoreboard {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  display: flex;
-  gap: 10px;
-  padding: 14px 20px;
-  background: rgba(5, 10, 26, 0.85);
-  backdrop-filter: blur(10px);
-  border-top: 1px solid var(--card-border);
-  overflow-x: auto;
-  z-index: 3;
-}
-
-.score-chip {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 16px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.07);
-  font-weight: 700;
-  white-space: nowrap;
-  flex: none;
-  transition: box-shadow 0.3s ease, transform 0.3s ease;
-}
-.score-chip .rank { opacity: 0.7; font-weight: 800; }
-.score-chip .pts { color: var(--gold); }
-
-.score-chip.flash-correct { box-shadow: 0 0 0 3px var(--green), 0 0 24px var(--green); transform: scale(1.06); }
-.score-chip.flash-wrong { box-shadow: 0 0 0 3px var(--red), 0 0 24px var(--red); transform: scale(1.06); }
-.score-chip.flash-buzz { box-shadow: 0 0 0 3px var(--gold), 0 0 24px var(--gold); }
-
 .answer-timer-track {
   margin-top: 14px;
   height: 10px;
@@ -273,6 +239,9 @@
 .podium-step.rank-1 { order: 2; }
 .podium-step.rank-2 { order: 1; }
 .podium-step.rank-3 { order: 3; }
+
+@keyframes podiumPop { from { transform: scale(0.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+.podium-step.podium-pop { animation: podiumPop 0.5s cubic-bezier(.34,1.56,.64,1); }
 
 /* ---------- Team reveal (fake random draw) ---------- */
 .reveal-cards {

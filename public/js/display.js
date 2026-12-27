@@ -28,7 +28,6 @@
   const excludedRow = document.getElementById('excluded-row');
   const answerBanner = document.getElementById('answer-banner');
   const answerText = document.getElementById('answer-text');
-  const scoreboard = document.getElementById('scoreboard');
   const wheelCanvas = document.getElementById('wheel-canvas');
   const wheelResultEl = document.getElementById('wheel-result');
   const unlockOverlay = document.getElementById('unlock-overlay');
@@ -144,29 +143,6 @@
     if (stageViews[name]) stageViews[name].style.display = 'flex';
   }
 
-  function renderScoreboard(teams) {
-    const sorted = [...teams].sort((a, b) => b.score - a.score);
-    const medals = ['🥇', '🥈', '🥉'];
-    scoreboard.innerHTML = sorted.map((t, i) => {
-      const badges = `${t.stealBonus ? `<span class="chip" title="Bonus: ruba un punto">🔓x${t.stealBonus}</span>` : ''}${t.fiftyFiftyBonus ? `<span class="chip" title="Bonus: 50:50">🎯x${t.fiftyFiftyBonus}</span>` : ''}`;
-      return `
-      <div class="score-chip" data-team="${t.id}">
-        <span class="rank">${medals[i] || i + 1}</span>
-        <span class="team-dot" style="background:${t.color}"></span>
-        <span>${escapeHtml(t.name)}</span>
-        <span class="pts">${t.score} pt</span>
-        ${badges}
-      </div>`;
-    }).join('');
-  }
-
-  function flashChip(teamId, cls) {
-    const chip = scoreboard.querySelector(`.score-chip[data-team="${teamId}"]`);
-    if (!chip) return;
-    chip.classList.add(cls);
-    setTimeout(() => chip.classList.remove(cls), 1400);
-  }
-
   // ---------- Midnight countdown ----------
   let countdownTimer = null;
   let lastCountdownToken = null;
@@ -260,27 +236,77 @@
     answerTimerFill.classList.remove('urgent');
   }
 
-  // ---------- Final podium ----------
-  function renderPodium(teams) {
+  // ---------- Final podium (animated hype reveal) ----------
+  function wait(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+  function animateCountUp(el, finalValue, durationMs) {
+    return new Promise(resolve => {
+      const start = performance.now();
+      function step(now) {
+        const progress = Math.min(1, (now - start) / durationMs);
+        const eased = 1 - Math.pow(1 - progress, 2);
+        el.textContent = `${Math.round(finalValue * eased)} pt`;
+        if (progress < 1) requestAnimationFrame(step);
+        else { el.textContent = `${finalValue} pt`; resolve(); }
+      }
+      requestAnimationFrame(step);
+    });
+  }
+
+  function sfxTick() { tone(1200, 0, 0.04, 'square', 0.07); }
+  function sfxDrumroll(durationMs) {
+    const steps = Math.floor(durationMs / 90);
+    for (let i = 0; i < steps; i++) tone(140 + (i % 3) * 20, i * 0.09, 0.07, 'square', 0.12);
+  }
+
+  let podiumRevealed = false;
+  let podiumRevealing = false;
+
+  async function runPodiumReveal(teams) {
+    if (podiumRevealing) return;
+    podiumRevealing = true;
     const sorted = [...teams].sort((a, b) => b.score - a.score);
     const top3 = sorted.slice(0, 3);
     const rest = sorted.slice(3);
     const medals = ['🥇', '🥈', '🥉'];
+
+    podiumRest.innerHTML = rest.map((t) => `
+      <span class="chip" style="background:${t.color}22; border:1px solid ${t.color};">${escapeHtml(t.name)}</span>`).join('');
+
     podiumStage.innerHTML = top3.map((t, i) => `
-      <div class="podium-step rank-${i + 1}">
+      <div class="podium-step rank-${i + 1}" data-rank="${i + 1}" style="visibility:hidden;">
         <div class="podium-name">${medals[i]} ${escapeHtml(t.name)}</div>
-        <div class="podium-score">${t.score} pt</div>
+        <div class="podium-score">0 pt</div>
         <div class="podium-riser" style="background-color:${t.color}">${i + 1}</div>
       </div>`).join('');
-    podiumRest.innerHTML = rest.map((t, i) => `
-      <span class="chip" style="background:${t.color}22; border:1px solid ${t.color};">
-        ${i + 4}º ${escapeHtml(t.name)} — ${t.score} pt
-      </span>`).join('');
+
+    const revealOrder = [2, 1, 0]; // 3rd, then 2nd, then 1st posto
+    for (const idx of revealOrder) {
+      const t = top3[idx];
+      if (!t) continue;
+      const isWinner = idx === 0;
+      const suspense = isWinner ? 2200 : 900;
+      sfxDrumroll(suspense);
+      await wait(suspense);
+      const stepEl = podiumStage.querySelector(`[data-rank="${idx + 1}"]`);
+      if (!stepEl) continue;
+      stepEl.style.visibility = 'visible';
+      stepEl.classList.add('podium-pop');
+      const scoreEl = stepEl.querySelector('.podium-score');
+      const tickInterval = setInterval(sfxTick, 90);
+      await animateCountUp(scoreEl, t.score, isWinner ? 1800 : 1100);
+      clearInterval(tickInterval);
+      if (isWinner) {
+        confettiBurst(confettiCanvas, { colors: [t.color, '#f5c542', '#fff'] });
+        sfxCorrect();
+      }
+      await wait(isWinner ? 300 : 500);
+    }
+    podiumRevealing = false;
   }
 
   function render(state) {
     gameTitle.textContent = `🎉 ${state.settings.title || 'Quiz di Capodanno'} 🥂`;
-    renderScoreboard(state.teams);
 
     // Midnight countdown takes priority over everything else
     if (state.countdown && state.countdown.active) {
@@ -298,9 +324,14 @@
     if (showingWheel || showingReveal || showingCatWheel) return; // overlay takes priority while active
 
     if (state.podium) {
-      renderPodium(state.teams);
       setView('podium');
+      if (!podiumRevealed) {
+        podiumRevealed = true;
+        runPodiumReveal(state.teams);
+      }
       return;
+    } else {
+      podiumRevealed = false;
     }
 
     if (state.category && state.category.active) {
@@ -679,16 +710,17 @@
     }
   }
 
+  function pointsWord(n) { return n === 1 ? 'punto' : 'punti'; }
+
   socket.on('fx:teamReveal', (d) => { revealQueue.push(d); processRevealQueue(); });
-  socket.on('fx:buzz', (d) => { flashChip(d.teamId, 'flash-buzz'); sfxBuzz(); });
+  socket.on('fx:buzz', (d) => { sfxBuzz(); });
   socket.on('fx:correct', (d) => {
-    flashChip(d.teamId, 'flash-correct');
     sfxCorrect();
     confettiBurst(confettiCanvas, { colors: [d.color, '#f5c542', '#fff'] });
+    showBonusBanner(`✅ +${d.points} ${pointsWord(d.points)} a ${d.teamName}!`, d.color);
   });
-  socket.on('fx:wrong', (d) => { flashChip(d.teamId, 'flash-wrong'); d.timeout ? sfxTimeout() : sfxWrong(); });
+  socket.on('fx:wrong', (d) => { d.timeout ? sfxTimeout() : sfxWrong(); });
   socket.on('fx:bonusUnlocked', (d) => {
-    flashChip(d.teamId, 'flash-correct');
     confettiBurst(confettiCanvas, { colors: [d.color, '#f5c542', '#fff'] });
     sfxCorrect();
     showBonusBanner(d.bonusType === 'steal'
@@ -698,8 +730,6 @@
   socket.on('fx:bonusUsed', (d) => {
     sfxWheel();
     if (d.type === 'steal') {
-      flashChip(d.teamId, 'flash-correct');
-      flashChip(d.targetTeamId, 'flash-wrong');
       showBonusBanner(`🔓 ${d.teamName} ruba 1 punto a ${d.targetTeamName}!`, d.color);
     } else {
       showBonusBanner(`🎯 ${d.teamName} ha usato il 50:50!`, d.color);
@@ -729,6 +759,10 @@
     }
     if (d.correct === null) tone(520, 0, 0.12, 'sine', 0.2);
     else d.correct ? sfxCorrect() : sfxWrong();
+    if (d.correct && d.points > 0) {
+      confettiBurst(confettiCanvas, { colors: [d.color, '#f5c542', '#fff'] });
+      showBonusBanner(`✅ +${d.points} ${pointsWord(d.points)} a ${d.teamName}!`, d.color);
+    }
     if (d.halved) {
       categoryTeamTimers.classList.add('halved-flash');
       tone(660, 0, 0.15, 'square', 0.18);
