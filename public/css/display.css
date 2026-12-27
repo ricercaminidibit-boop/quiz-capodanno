@@ -240,9 +240,6 @@
 .podium-step.rank-2 { order: 1; }
 .podium-step.rank-3 { order: 3; }
 
-@keyframes podiumPop { from { transform: scale(0.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
-.podium-step.podium-pop { animation: podiumPop 0.5s cubic-bezier(.34,1.56,.64,1); }
-
 /* ---------- Team reveal (fake random draw) ---------- */
 .reveal-cards {
   display: flex;

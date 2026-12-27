@@ -239,15 +239,18 @@
   // ---------- Final podium (animated hype reveal) ----------
   function wait(ms) { return new Promise(r => setTimeout(r, ms)); }
 
-  function animateCountUp(el, finalValue, durationMs) {
+  const RISER_HEIGHT = { 1: 220, 2: 160, 3: 120 };
+
+  function animateReveal(scoreEl, riserEl, finalValue, finalHeight, durationMs) {
     return new Promise(resolve => {
       const start = performance.now();
       function step(now) {
         const progress = Math.min(1, (now - start) / durationMs);
         const eased = 1 - Math.pow(1 - progress, 2);
-        el.textContent = `${Math.round(finalValue * eased)} pt`;
+        scoreEl.textContent = `${Math.round(finalValue * eased)} pt`;
+        riserEl.style.height = `${Math.round(finalHeight * eased)}px`;
         if (progress < 1) requestAnimationFrame(step);
-        else { el.textContent = `${finalValue} pt`; resolve(); }
+        else { scoreEl.textContent = `${finalValue} pt`; riserEl.style.height = `${finalHeight}px`; resolve(); }
       }
       requestAnimationFrame(step);
     });
@@ -277,7 +280,7 @@
       <div class="podium-step rank-${i + 1}" data-rank="${i + 1}" style="visibility:hidden;">
         <div class="podium-name">${medals[i]} ${escapeHtml(t.name)}</div>
         <div class="podium-score">0 pt</div>
-        <div class="podium-riser" style="background-color:${t.color}">${i + 1}</div>
+        <div class="podium-riser" style="background-color:${t.color}; height:0px;">${i + 1}</div>
       </div>`).join('');
 
     const revealOrder = [2, 1, 0]; // 3rd, then 2nd, then 1st posto
@@ -291,10 +294,10 @@
       const stepEl = podiumStage.querySelector(`[data-rank="${idx + 1}"]`);
       if (!stepEl) continue;
       stepEl.style.visibility = 'visible';
-      stepEl.classList.add('podium-pop');
       const scoreEl = stepEl.querySelector('.podium-score');
+      const riserEl = stepEl.querySelector('.podium-riser');
       const tickInterval = setInterval(sfxTick, 90);
-      await animateCountUp(scoreEl, t.score, isWinner ? 1800 : 1100);
+      await animateReveal(scoreEl, riserEl, t.score, RISER_HEIGHT[idx + 1], isWinner ? 1800 : 1100);
       clearInterval(tickInterval);
       if (isWinner) {
         confettiBurst(confettiCanvas, { colors: [t.color, '#f5c542', '#fff'] });
