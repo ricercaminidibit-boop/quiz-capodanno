@@ -288,7 +288,7 @@
       const t = top3[idx];
       if (!t) continue;
       const isWinner = idx === 0;
-      const suspense = isWinner ? 2200 : 900;
+      const suspense = isWinner ? 3300 : 1350;
       sfxDrumroll(suspense);
       await wait(suspense);
       const stepEl = podiumStage.querySelector(`[data-rank="${idx + 1}"]`);
@@ -297,13 +297,13 @@
       const scoreEl = stepEl.querySelector('.podium-score');
       const riserEl = stepEl.querySelector('.podium-riser');
       const tickInterval = setInterval(sfxTick, 90);
-      await animateReveal(scoreEl, riserEl, t.score, RISER_HEIGHT[idx + 1], isWinner ? 1800 : 1100);
+      await animateReveal(scoreEl, riserEl, t.score, RISER_HEIGHT[idx + 1], isWinner ? 2700 : 1650);
       clearInterval(tickInterval);
       if (isWinner) {
         confettiBurst(confettiCanvas, { colors: [t.color, '#f5c542', '#fff'] });
         sfxCorrect();
       }
-      await wait(isWinner ? 300 : 500);
+      await wait(isWinner ? 450 : 750);
     }
     podiumRevealing = false;
   }
