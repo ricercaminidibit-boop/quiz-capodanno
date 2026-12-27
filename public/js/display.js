@@ -6,7 +6,11 @@
     wheel: document.getElementById('wheel-view'),
     countdown: document.getElementById('countdown-view'),
     podium: document.getElementById('podium-view'),
-    teamDraw: document.getElementById('team-draw-view')
+    teamDraw: document.getElementById('team-draw-view'),
+    categoryWheel: document.getElementById('category-wheel-view'),
+    categoryIntro: document.getElementById('category-intro-view'),
+    categoryQuestion: document.getElementById('category-question-view'),
+    categoryExhausted: document.getElementById('category-exhausted-view')
   };
   const questionTypeBadge = document.getElementById('question-type-badge');
   const questionText = document.getElementById('question-text');
@@ -39,17 +43,42 @@
   const revealPlayerName = document.getElementById('reveal-player-name');
   const revealCards = document.getElementById('reveal-cards');
   const revealResult = document.getElementById('reveal-result');
+  const categoryWheelCanvas = document.getElementById('category-wheel-canvas');
+  const categoryWheelResultEl = document.getElementById('category-wheel-result');
+  const categoryIntroEmoji = document.getElementById('category-intro-emoji');
+  const categoryIntroLabel = document.getElementById('category-intro-label');
+  const categoryIntroCount = document.getElementById('category-intro-count');
+  const categoryIntroCard = document.getElementById('category-intro-card');
+  const categoryClaimRows = document.getElementById('category-claim-rows');
+  const categoryCatBadge = document.getElementById('category-cat-badge');
+  const categoryQuestionText = document.getElementById('category-question-text');
+  const categoryOptionsList = document.getElementById('category-options-list');
+  const categoryTeamTimers = document.getElementById('category-team-timers');
+  const categoryExhaustedLabel = document.getElementById('category-exhausted-label');
+
+  const CATEGORY_META = {
+    lingue: { label: 'Lingue', color: '#f4a6a6', emoji: '🗣️' },
+    cg: { label: 'Cultura Generale', color: '#ffcf9e', emoji: '🧠' },
+    musica: { label: 'Musica', color: '#f6b4d6', emoji: '🎵' },
+    logica: { label: 'Logica', color: '#c9aef0', emoji: '🧩' },
+    scienza: { label: 'Scienza', color: '#a3c9f2', emoji: '🔬' }
+  };
 
   const TYPE_LABEL = { classic: '❓ Domanda', song: '🎵 Indovina la canzone', image: '🖼️ Indovina l\'immagine' };
   const BLUR_STEPS = [40, 32, 24, 14, 6, 0];
 
   const wheel = new SpinWheel(wheelCanvas);
+  const catWheel = new SpinWheel(categoryWheelCanvas);
   let audioCtx = null;
   let lastSpinToken = null;
   let lastSongToken = null;
   let wheelHideTimer = null;
   let showingWheel = false;
   let showingReveal = false;
+  let showingCatWheel = false;
+  let lastCatSpinToken = null;
+  let catWheelHideTimer = null;
+  let catTimerRAF = null;
   const revealQueue = [];
 
   startFireworks(fireworksCanvas, { density: 0.5 });
@@ -249,12 +278,19 @@
       stopCountdown(true);
     }
 
-    if (showingWheel || showingReveal) return; // overlay takes priority while active
+    if (showingWheel || showingReveal || showingCatWheel) return; // overlay takes priority while active
 
     if (state.podium) {
       renderPodium(state.teams);
       setView('podium');
       return;
+    }
+
+    if (state.category && state.category.active) {
+      renderCategoryMode(state);
+      return;
+    } else {
+      stopCategoryTimers();
     }
 
     if (state.phase === 'lobby' || !state.question) {
@@ -337,6 +373,137 @@
     });
   }
 
+  // ---------- Category quiz mode ----------
+  function renderCategoryMode(state) {
+    const cat = state.category;
+    if (cat.wheelSpinToken && cat.wheelSpinToken !== lastCatSpinToken) {
+      lastCatSpinToken = cat.wheelSpinToken;
+      runCategoryWheelSpin(cat);
+      return;
+    }
+    if (cat.phase === 'wheelReady') {
+      stopCategoryTimers();
+      setView('categoryWheel');
+      catWheel.setSegments(cat.wheelSegments.map(c => ({ label: `${c.emoji} ${c.label}`, color: c.color })));
+      categoryWheelResultEl.style.display = 'none';
+      return;
+    }
+    if (cat.phase === 'intro' || cat.phase === 'claiming') {
+      stopCategoryTimers();
+      renderCategoryIntro(state);
+      setView('categoryIntro');
+      return;
+    }
+    if (cat.phase === 'question' || cat.phase === 'reveal') {
+      renderCategoryQuestion(state);
+      setView('categoryQuestion');
+      return;
+    }
+    if (cat.phase === 'exhausted') {
+      stopCategoryTimers();
+      const meta = CATEGORY_META[cat.categoryKey] || {};
+      categoryExhaustedLabel.textContent = `${meta.emoji || ''} ${meta.label || ''} esaurita!`;
+      setView('categoryExhausted');
+      return;
+    }
+    setView('categoryWheel');
+  }
+
+  function runCategoryWheelSpin(cat) {
+    showingCatWheel = true;
+    clearTimeout(catWheelHideTimer);
+    setView('categoryWheel');
+    categoryWheelResultEl.style.display = 'none';
+    const segs = cat.wheelSegments.map(c => ({ label: `${c.emoji} ${c.label}`, color: c.color }));
+    catWheel.setSegments(segs);
+    catWheel.spinTo(cat.wheelResultIndex, 5000).then(() => {
+      const seg = segs[cat.wheelResultIndex];
+      categoryWheelResultEl.textContent = seg ? `🎉 ${seg.label}!` : '';
+      categoryWheelResultEl.style.display = '';
+      sfxWheel();
+      confettiBurst(confettiCanvas, { colors: [seg ? seg.color : '#fff', '#f5c542', '#fff'] });
+      catWheelHideTimer = setTimeout(() => {
+        showingCatWheel = false;
+        if (lastKnownState) render(lastKnownState);
+      }, 3200);
+    });
+  }
+
+  function renderCategoryIntro(state) {
+    const cat = state.category;
+    const meta = CATEGORY_META[cat.categoryKey] || {};
+    categoryIntroCard.style.background = meta.color || '#333';
+    categoryIntroEmoji.textContent = meta.emoji || '';
+    categoryIntroLabel.textContent = meta.label || cat.categoryKey || '';
+    categoryIntroCount.textContent = `Domande in questa categoria: ${cat.questionsLeftInCategory}`;
+    categoryClaimRows.innerHTML = (state.teams || []).map(t => {
+      const r = cat.responders[t.id];
+      return `<div class="category-claim-row" style="border-color:${t.color}">
+        <span class="dot" style="background:${t.color}"></span>
+        <span class="grow">${escapeHtml(t.name)}</span>
+        <span>${r ? '✅ ' + escapeHtml(r.playerName) : '⏳ in attesa...'}</span>
+      </div>`;
+    }).join('');
+  }
+
+  function renderCategoryQuestion(state) {
+    const cat = state.category;
+    const q = cat.question;
+    const meta = CATEGORY_META[cat.categoryKey] || {};
+    const revealed = cat.phase === 'reveal';
+    categoryCatBadge.style.display = '';
+    categoryCatBadge.style.background = meta.color || '#333';
+    categoryCatBadge.textContent = `${meta.emoji || ''} ${meta.label || ''}`;
+    categoryQuestionText.textContent = q ? q.text : '';
+    categoryOptionsList.innerHTML = q && q.options ? q.options.map((o, i) => {
+      const isCorrect = revealed && i === cat.correctIndex;
+      return `<div class="category-option${isCorrect ? ' correct' : ''}">${escapeHtml(o)}</div>`;
+    }).join('') : '';
+
+    categoryTeamTimers.innerHTML = (state.teams || []).map(t => {
+      const sub = cat.submissions[t.id];
+      let statusText = '⏳ in attesa...';
+      if (sub) {
+        if (sub.timedOut) statusText = '⌛ tempo scaduto';
+        else if (revealed) statusText = sub.correct ? '✅ corretta!' : '❌ sbagliata';
+        else statusText = '✅ ha risposto';
+      } else if (revealed) {
+        statusText = '— nessuna risposta';
+      }
+      return `<div class="category-team-timer" data-team="${t.id}" style="--team-color:${t.color}">
+        <div class="category-team-timer-head"><span>${escapeHtml(t.name)}</span><span>${statusText}</span></div>
+        <div class="category-timer-track"><div class="category-timer-fill" data-fill="${t.id}"></div></div>
+      </div>`;
+    }).join('');
+
+    if (!revealed) startCategoryTimers(); else stopCategoryTimers();
+  }
+
+  function startCategoryTimers() {
+    if (!catTimerRAF) catTimerRAF = requestAnimationFrame(tickCategoryTimers);
+  }
+  function stopCategoryTimers() {
+    if (catTimerRAF) { cancelAnimationFrame(catTimerRAF); catTimerRAF = null; }
+  }
+  function tickCategoryTimers() {
+    if (!lastKnownState || !lastKnownState.category || !lastKnownState.category.active) { catTimerRAF = null; return; }
+    const cat = lastKnownState.category;
+    if (cat.phase !== 'question') { catTimerRAF = null; return; }
+    const now = Date.now();
+    const total = cat.timeLimitMs || 90000;
+    (lastKnownState.teams || []).forEach(t => {
+      const fill = categoryTeamTimers.querySelector(`[data-fill="${t.id}"]`);
+      if (!fill) return;
+      if (cat.submissions[t.id]) { fill.style.transform = 'scaleX(0)'; return; }
+      const deadline = cat.teamDeadlines[t.id];
+      const remain = deadline ? deadline - now : 0;
+      const frac = Math.max(0, Math.min(1, remain / total));
+      fill.style.transform = `scaleX(${frac})`;
+      fill.classList.toggle('urgent', frac < 0.3);
+    });
+    catTimerRAF = requestAnimationFrame(tickCategoryTimers);
+  }
+
   // ---------- Team reveal (fake random draw) ----------
   function processRevealQueue() {
     if (showingReveal || !revealQueue.length) return;
@@ -411,4 +578,19 @@
     confettiBurst(confettiCanvas, { colors: [d.color, '#f5c542', '#fff'] });
   });
   socket.on('fx:wrong', (d) => { flashChip(d.teamId, 'flash-wrong'); d.timeout ? sfxTimeout() : sfxWrong(); });
+  socket.on('fx:category:answered', (d) => {
+    const row = categoryTeamTimers.querySelector(`[data-team="${d.teamId}"]`);
+    if (row) {
+      const cls = d.correct ? 'flash-correct' : 'flash-wrong';
+      row.classList.add(cls);
+      setTimeout(() => row.classList.remove(cls), 900);
+    }
+    d.correct ? sfxCorrect() : sfxWrong();
+    if (d.halved) {
+      categoryTeamTimers.classList.add('halved-flash');
+      tone(660, 0, 0.15, 'square', 0.18);
+      tone(440, 0.12, 0.15, 'square', 0.18);
+      setTimeout(() => categoryTeamTimers.classList.remove('halved-flash'), 700);
+    }
+  });
 })();

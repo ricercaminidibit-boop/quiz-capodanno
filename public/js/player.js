@@ -24,12 +24,45 @@
   const renameTeamBtn = document.getElementById('rename-team-btn');
   const toast = document.getElementById('toast');
 
+  const categoryScreen = document.getElementById('category-screen');
+  const catMyTeamDot = document.getElementById('cat-my-team-dot');
+  const catMyTeamName = document.getElementById('cat-my-team-name');
+  const catMyTeamScore = document.getElementById('cat-my-team-score');
+  const catWheelWait = document.getElementById('cat-wheel-wait');
+  const catClaimCard = document.getElementById('cat-claim-card');
+  const catClaimBadge = document.getElementById('cat-claim-badge');
+  const catClaimStatus = document.getElementById('cat-claim-status');
+  const catClaimBtn = document.getElementById('cat-claim-btn');
+  const catQuestionCard = document.getElementById('cat-question-card');
+  const catQuestionBadge = document.getElementById('cat-question-badge');
+  const catQuestionText = document.getElementById('cat-question-text');
+  const catTimerFill = document.getElementById('cat-timer-fill');
+  const catResponderView = document.getElementById('cat-responder-view');
+  const catOptionsList = document.getElementById('cat-options-list');
+  const catConfirmBtn = document.getElementById('cat-confirm-btn');
+  const catWaitingView = document.getElementById('cat-waiting-view');
+  const catRevealCard = document.getElementById('cat-reveal-card');
+  const catRevealText = document.getElementById('cat-reveal-text');
+  const catExhaustedCard = document.getElementById('cat-exhausted-card');
+
+  const CATEGORY_META = {
+    lingue: { label: 'Lingue', color: '#f4a6a6', emoji: '🗣️' },
+    cg: { label: 'Cultura Generale', color: '#ffcf9e', emoji: '🧠' },
+    musica: { label: 'Musica', color: '#f6b4d6', emoji: '🎵' },
+    logica: { label: 'Logica', color: '#c9aef0', emoji: '🧩' },
+    scienza: { label: 'Scienza', color: '#a3c9f2', emoji: '🔬' }
+  };
+
   let myName = localStorage.getItem('nye_name') || '';
   let myTeamId = null;
+  let myPlayerId = localStorage.getItem('nye_player_id') || null;
   let selectedExistingTeamId = null;
   let selectedColor = COLORS[0];
   let lastState = null;
   let joined = false;
+  let catSelectedOption = null;
+  let catSubmittedQuestionId = null;
+  let catTimerRAF = null;
 
   nameInput.value = myName;
 
@@ -130,6 +163,7 @@
     localStorage.setItem('nye_name', name);
     myName = name;
     myTeamId = teamId;
+    myPlayerId = playerId;
     joined = true;
     rosterClaiming = false;
     showJoinedUI();
@@ -172,7 +206,16 @@
       return;
     }
     changeTeamBtn.style.display = state.rosterActive ? 'none' : '';
-    updatePlayScreen(state, myTeam);
+    if (state.category && state.category.active) {
+      playScreen.style.display = 'none';
+      categoryScreen.style.display = '';
+      updateCategoryScreen(state, myTeam);
+    } else {
+      categoryScreen.style.display = 'none';
+      playScreen.style.display = '';
+      stopCatTimer();
+      updatePlayScreen(state, myTeam);
+    }
   });
 
   socket.on('fx:correct', (d) => {
@@ -295,4 +338,148 @@
     beep(500, 0.1, 'square');
     navigator.vibrate && navigator.vibrate(80);
   });
+
+  // ---------- Category quiz mode ----------
+  function hideAllCatCards() {
+    catWheelWait.style.display = 'none';
+    catClaimCard.style.display = 'none';
+    catQuestionCard.style.display = 'none';
+    catRevealCard.style.display = 'none';
+    catExhaustedCard.style.display = 'none';
+  }
+
+  function stopCatTimer() {
+    if (catTimerRAF) { cancelAnimationFrame(catTimerRAF); catTimerRAF = null; }
+  }
+
+  function tickCatTimer() {
+    if (!lastState || !lastState.category || lastState.category.phase !== 'question') { catTimerRAF = null; return; }
+    const cat = lastState.category;
+    const total = cat.timeLimitMs || 90000;
+    const deadline = cat.teamDeadlines[myTeamId];
+    const remain = deadline ? deadline - Date.now() : 0;
+    const frac = Math.max(0, Math.min(1, remain / total));
+    catTimerFill.style.transform = `scaleX(${frac})`;
+    catTimerFill.classList.toggle('urgent', frac < 0.3);
+    catTimerRAF = requestAnimationFrame(tickCatTimer);
+  }
+
+  function renderCatOptions(q, disabled) {
+    catOptionsList.innerHTML = (q.options || []).map((o, i) => `
+      <button type="button" class="btn btn-block cat-option-btn" data-opt="${i}" style="margin-top:8px; text-align:left;" ${disabled ? 'disabled' : ''}>${escapeHtml(o)}</button>
+    `).join('');
+    catOptionsList.querySelectorAll('[data-opt]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        catSelectedOption = Number(btn.dataset.opt);
+        catOptionsList.querySelectorAll('[data-opt]').forEach(b => b.classList.toggle('selected', Number(b.dataset.opt) === catSelectedOption));
+        catConfirmBtn.disabled = false;
+      });
+    });
+  }
+
+  catClaimBtn.addEventListener('click', () => {
+    catClaimBtn.disabled = true;
+    socket.emit('player:category:claim');
+  });
+
+  catConfirmBtn.addEventListener('click', () => {
+    if (catSelectedOption === null || catConfirmBtn.disabled) return;
+    catConfirmBtn.disabled = true;
+    catSubmittedQuestionId = lastState && lastState.category ? lastState.category.question && lastState.category.question.id : null;
+    socket.emit('player:category:answer', { optionIndex: catSelectedOption });
+    beep(500, 0.1, 'square');
+    navigator.vibrate && navigator.vibrate(80);
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    socket.emit('player:category:visibility', { hidden: document.hidden });
+  });
+
+  function updateCategoryScreen(state, myTeam) {
+    catMyTeamDot.style.background = myTeam.color;
+    catMyTeamName.textContent = myTeam.name;
+    catMyTeamScore.textContent = `${myTeam.score} pt`;
+
+    const cat = state.category;
+    hideAllCatCards();
+
+    if (cat.phase === 'wheelReady') {
+      catWheelWait.style.display = '';
+      return;
+    }
+
+    const meta = CATEGORY_META[cat.categoryKey] || {};
+    const responder = cat.responders[myTeamId];
+    const iAmResponder = responder && responder.playerId === myPlayerId;
+
+    if (cat.phase === 'intro' || cat.phase === 'claiming') {
+      catClaimCard.style.display = '';
+      catClaimBadge.style.background = meta.color || '#333';
+      catClaimBadge.textContent = `${meta.emoji || ''} ${meta.label || ''}`;
+      if (responder) {
+        catClaimStatus.textContent = iAmResponder
+          ? 'Sei tu che risponderai per la squadra in questa categoria! 🎯'
+          : `${responder.playerName} risponderà per la squadra in questa categoria.`;
+        catClaimBtn.style.display = 'none';
+      } else {
+        catClaimStatus.textContent = 'Chi vuole rispondere per la squadra in questa categoria?';
+        catClaimBtn.style.display = '';
+        catClaimBtn.disabled = false;
+      }
+      return;
+    }
+
+    if (cat.phase === 'question' || cat.phase === 'reveal') {
+      catQuestionCard.style.display = '';
+      catQuestionBadge.style.background = meta.color || '#333';
+      catQuestionBadge.textContent = `${meta.emoji || ''} ${meta.label || ''}`;
+      const q = cat.question;
+      catQuestionText.textContent = q ? q.text : '';
+      const revealed = cat.phase === 'reveal';
+      const mySub = cat.submissions[myTeamId];
+
+      if (revealed) {
+        stopCatTimer();
+        catResponderView.style.display = 'none';
+        catWaitingView.style.display = 'none';
+        catTimerFill.style.transform = 'scaleX(0)';
+        catRevealCard.style.display = '';
+        if (!mySub || mySub.timedOut) catRevealText.textContent = '⌛ Tempo scaduto, nessuna risposta inviata.';
+        else catRevealText.textContent = mySub.correct ? '✅ Risposta corretta!' : '❌ Risposta sbagliata.';
+        return;
+      }
+
+      if (!catTimerRAF) catTimerRAF = requestAnimationFrame(tickCatTimer);
+
+      if (iAmResponder) {
+        catWaitingView.style.display = 'none';
+        catResponderView.style.display = '';
+        const alreadySubmitted = !!mySub || catSubmittedQuestionId === (q && q.id);
+        if (q && catOptionsList.dataset.qid !== q.id) {
+          catSelectedOption = null;
+          catSubmittedQuestionId = null;
+          catOptionsList.dataset.qid = q.id;
+          renderCatOptions(q, alreadySubmitted);
+        }
+        if (alreadySubmitted) {
+          catOptionsList.querySelectorAll('[data-opt]').forEach(b => (b.disabled = true));
+        }
+        catConfirmBtn.disabled = alreadySubmitted || catSelectedOption === null;
+        catConfirmBtn.textContent = alreadySubmitted ? '✅ Risposta inviata' : '✅ Conferma risposta';
+      } else {
+        catResponderView.style.display = 'none';
+        catWaitingView.style.display = '';
+        const rName = responder ? responder.playerName : 'qualcuno';
+        catWaitingView.textContent = mySub
+          ? `${rName} ha già risposto per voi. In attesa delle altre squadre...`
+          : `⏳ ${rName} sta rispondendo per la vostra squadra...`;
+      }
+      return;
+    }
+
+    if (cat.phase === 'exhausted') {
+      stopCatTimer();
+      catExhaustedCard.style.display = '';
+    }
+  }
 })();

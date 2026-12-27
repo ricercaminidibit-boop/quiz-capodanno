@@ -83,6 +83,21 @@ Non è obbligatorio: funziona perfettamente anche solo aprendo i link nel browse
 
 **Modifica ed esporta domande**: nel tab "Domande", l'icona ✎ accanto a ogni domanda la carica nel form per modificarla (il pulsante diventa "Salva modifiche"). "Esporta JSON" scarica tutta la banca domande in un file da conservare o condividere; "Importa JSON" la ricarica (utile per prepararla al computer e portarla pronta alla festa, o per condividerla con chi ti aiuta a organizzare).
 
+### 5.1 Modalità Categorie (ruota + risposta multipla a squadre)
+
+Una modalità alternativa al classico buzzer, pensata per round a risposta multipla con tutte le squadre che rispondono insieme.
+
+**Preparare le domande**: nel tab "Domande", scegli il tipo "🧩 Risposta multipla (modalità Categorie)". Scegli la categoria (Lingue, Cultura Generale, Musica, Logica, Scienza — ognuna con un colore pastello dedicato), scrivi 2-6 opzioni e seleziona con il pallino quella corretta.
+
+**Come funziona in gioco**:
+1. Nel tab "🧩 Categorie", premi **"Avvia Modalità Categorie"**, poi **"Gira la ruota"**: sullo schermo grande appare una ruota con le categorie non ancora giocate, che gira e si ferma su una a caso.
+2. Ogni squadra, su un telefono a scelta, tocca **"Rispondo io!"**: il primo che tocca diventa il "telefono designato" per tutte le domande di quella categoria. Gli altri compagni vedono solo "sta rispondendo per voi".
+3. Premi **"Prima domanda"**: la domanda e le opzioni appaiono sullo schermo grande e sul telefono del risponditore (90 secondi per rispondere, 180 per la categoria Logica). Il risponditore sceglie un'opzione e deve premere **"Conferma risposta"**: una volta inviata non si può più cambiare.
+4. Appena una squadra invia la risposta, il tempo rimanente delle squadre che non hanno ancora risposto si dimezza (con un effetto sonoro e visivo sullo schermo) — e si dimezza di nuovo a ogni nuovo invio, così le ultime squadre sono sotto pressione crescente.
+5. Quando tutte hanno risposto (o il tempo è scaduto), oppure premendo **"Forza rivelazione"**, si vede chi ha risposto giusto. Premi **"Prossima domanda"** per continuare, finché la categoria non è esaurita: si torna alla ruota, con quella categoria rimossa per il resto della partita (a meno di premere "Reset categorie usate" per una nuova partita).
+
+Il pannello mostra anche, solo al conduttore, se il telefono di un risponditore ha lasciato l'app durante una domanda (⚠️), utile per accorgersi di eventuali tentativi di barare — non blocca nulla, è solo un'informazione per te.
+
 ## 6. Consigli pratici
 
 - **Prova tutto qualche giorno prima**: crea qualche domanda di prova, collega un telefono, verifica che il buzzer funzioni e che l'audio delle canzoni parta bene.

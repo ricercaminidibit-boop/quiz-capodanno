@@ -2,7 +2,14 @@
   const $ = (id) => document.getElementById(id);
   const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-  const TYPE_EMOJI = { classic: '❓', song: '🎵', image: '🖼️' };
+  const TYPE_EMOJI = { classic: '❓', song: '🎵', image: '🖼️', multiple: '🧩' };
+  const CATEGORY_META = {
+    lingue: { label: 'Lingue', color: '#f4a6a6', emoji: '🗣️' },
+    cg: { label: 'Cultura Generale', color: '#ffcf9e', emoji: '🧠' },
+    musica: { label: 'Musica', color: '#f6b4d6', emoji: '🎵' },
+    logica: { label: 'Logica', color: '#c9aef0', emoji: '🧩' },
+    scienza: { label: 'Scienza', color: '#a3c9f2', emoji: '🔬' }
+  };
 
   // ---------- Tabs ----------
   document.querySelectorAll('.tab-btn').forEach(btn => {
@@ -96,10 +103,47 @@
   }
 
   // ---------- Questions form ----------
+  let optionsLocal = ['', '', '', ''];
+  let correctIndexLocal = 0;
+
+  function renderOptionsEditor() {
+    const list = $('q-options-list');
+    list.innerHTML = optionsLocal.map((val, i) => `
+      <div class="row" style="margin-top:6px;">
+        <input type="radio" name="q-correct-opt" data-correct-idx="${i}" ${i === correctIndexLocal ? 'checked' : ''}>
+        <input type="text" data-opt-idx="${i}" value="${escapeHtml(val)}" placeholder="Opzione ${i + 1}" style="flex:1;">
+        ${optionsLocal.length > 2 ? `<button type="button" class="icon-btn" data-remove-opt="${i}">✕</button>` : ''}
+      </div>`).join('');
+    list.querySelectorAll('[data-opt-idx]').forEach(inp => {
+      inp.addEventListener('input', () => { optionsLocal[Number(inp.dataset.optIdx)] = inp.value; });
+    });
+    list.querySelectorAll('[data-correct-idx]').forEach(r => {
+      r.addEventListener('change', () => { correctIndexLocal = Number(r.dataset.correctIdx); });
+    });
+    list.querySelectorAll('[data-remove-opt]').forEach(b => {
+      b.addEventListener('click', () => {
+        const idx = Number(b.dataset.removeOpt);
+        optionsLocal.splice(idx, 1);
+        if (correctIndexLocal >= optionsLocal.length) correctIndexLocal = optionsLocal.length - 1;
+        else if (correctIndexLocal > idx) correctIndexLocal--;
+        renderOptionsEditor();
+      });
+    });
+  }
+  renderOptionsEditor();
+
+  $('q-option-add-btn').addEventListener('click', () => {
+    if (optionsLocal.length >= 6) return;
+    optionsLocal.push('');
+    renderOptionsEditor();
+  });
+
   $('q-type').addEventListener('change', () => {
     const t = $('q-type').value;
     $('q-image-field').style.display = t === 'image' ? '' : 'none';
     $('q-audio-field').style.display = t === 'song' ? '' : 'none';
+    $('q-multiple-field').style.display = t === 'multiple' ? '' : 'none';
+    $('q-answer-field').style.display = t === 'multiple' ? 'none' : '';
   });
 
   $('q-image-file').addEventListener('change', async (e) => {
@@ -141,6 +185,10 @@
     $('q-audio-preview').innerHTML = '';
     uploadedImageUrl = null;
     uploadedAudioUrl = null;
+    $('q-category').value = 'lingue';
+    optionsLocal = ['', '', '', ''];
+    correctIndexLocal = 0;
+    renderOptionsEditor();
     $('add-question-btn').textContent = 'Aggiungi alla banca domande';
     $('cancel-edit-btn').style.display = 'none';
   }
@@ -156,6 +204,12 @@
     uploadedAudioUrl = q.audioAssetUrl || null;
     $('q-image-preview').innerHTML = uploadedImageUrl ? `<img src="${uploadedImageUrl}">` : '';
     $('q-audio-preview').innerHTML = uploadedAudioUrl ? `<audio controls src="${uploadedAudioUrl}" style="height:34px;"></audio>` : '';
+    if (q.type === 'multiple') {
+      $('q-category').value = q.category || 'lingue';
+      optionsLocal = (q.options && q.options.length ? [...q.options] : ['', '', '', '']);
+      correctIndexLocal = Number.isInteger(q.correctIndex) ? q.correctIndex : 0;
+      renderOptionsEditor();
+    }
     $('add-question-btn').textContent = '💾 Salva modifiche';
     $('cancel-edit-btn').style.display = '';
     goTab('questions');
@@ -172,11 +226,19 @@
     if (!text) return alert('Scrivi il testo della domanda.');
     if (type === 'image' && !uploadedImageUrl) return alert('Carica un\'immagine.');
     if (type === 'song' && !uploadedAudioUrl) return alert('Carica un file audio.');
+    if (type === 'multiple') {
+      const cleanOptions = optionsLocal.map(o => o.trim()).filter(Boolean);
+      if (cleanOptions.length < 2) return alert('Inserisci almeno 2 opzioni.');
+      if (correctIndexLocal >= cleanOptions.length) return alert('Seleziona quale opzione è quella corretta.');
+    }
 
     const payload = {
       type, text, answer, points,
       imageAssetUrl: type === 'image' ? uploadedImageUrl : null,
-      audioAssetUrl: type === 'song' ? uploadedAudioUrl : null
+      audioAssetUrl: type === 'song' ? uploadedAudioUrl : null,
+      category: type === 'multiple' ? $('q-category').value : undefined,
+      options: type === 'multiple' ? optionsLocal.map(o => o.trim()).filter(Boolean) : undefined,
+      correctIndex: type === 'multiple' ? correctIndexLocal : undefined
     };
 
     if (editingQuestionId) {
@@ -226,17 +288,23 @@
     if (!adm.questions.length) {
       list.innerHTML = '<p class="muted">Nessuna domanda ancora. Aggiungine una qui sopra.</p>';
     } else {
-      list.innerHTML = adm.questions.map(q => `
+      list.innerHTML = adm.questions.map(q => {
+        const cat = q.type === 'multiple' ? CATEGORY_META[q.category] : null;
+        const subtitle = q.type === 'multiple'
+          ? `${cat ? cat.emoji + ' ' + cat.label : ''} · Corretta: ${escapeHtml((q.options || [])[q.correctIndex] || '?')} · ${q.points} pt`
+          : `Risposta: ${escapeHtml(q.answer)} · ${q.points} pt`;
+        return `
         <div class="list-item">
           <span>${TYPE_EMOJI[q.type] || '❓'}</span>
           <div class="grow">
             <div>${escapeHtml(q.text)}</div>
-            <div class="muted" style="font-size:0.85rem;">Risposta: ${escapeHtml(q.answer)} · ${q.points} pt</div>
+            <div class="muted" style="font-size:0.85rem;">${subtitle}</div>
           </div>
-          <button class="btn" data-select="${q.id}">Carica ▶️</button>
+          ${q.type === 'multiple' ? '' : `<button class="btn" data-select="${q.id}">Carica ▶️</button>`}
           <button class="icon-btn" data-edit="${q.id}" title="Modifica">✎</button>
           <button class="icon-btn" data-delete="${q.id}" title="Elimina">✕</button>
-        </div>`).join('');
+        </div>`;
+      }).join('');
       list.querySelectorAll('[data-select]').forEach(b => b.addEventListener('click', () => {
         socket.emit('admin:question:select', { id: b.dataset.select });
         goTab('control');
@@ -252,7 +320,7 @@
 
     const sel = $('question-select');
     const prev = sel.value;
-    sel.innerHTML = adm.questions.map(q =>
+    sel.innerHTML = adm.questions.filter(q => q.type !== 'multiple').map(q =>
       `<option value="${q.id}">${TYPE_EMOJI[q.type] || '❓'} ${escapeHtml(q.text.slice(0, 50))}</option>`
     ).join('') || '<option value="">(nessuna domanda)</option>';
     if (prev) sel.value = prev;
@@ -560,6 +628,119 @@
     renderPlayers();
     renderRosterProgress();
     renderMidnight();
+    renderCategoryPanel();
     if (pub) renderApplyWheelRow();
+  }
+
+  // ---------- Category quiz mode ----------
+  $('category-start-btn').addEventListener('click', () => socket.emit('admin:category:start'));
+  $('category-stop-btn').addEventListener('click', () => {
+    if (confirm('Uscire dalla modalità categorie e tornare al gioco classico?')) socket.emit('admin:category:stop');
+  });
+  $('category-reset-used-btn').addEventListener('click', () => {
+    if (confirm('Rimettere in gioco tutte le categorie già giocate (nuova partita)?')) socket.emit('admin:category:resetUsed');
+  });
+
+  function fmtSecs(ms) {
+    return Math.max(0, Math.ceil(ms / 1000)) + 's';
+  }
+
+  function renderCategoryPanel() {
+    const panel = $('category-panel');
+    if (!pub || !adm) return;
+    const cat = pub.category;
+    if (!cat || !cat.active) {
+      panel.innerHTML = '<p class="muted">Modalità categorie non attiva. Premi "Avvia Modalità Categorie" per iniziare.</p>';
+      return;
+    }
+    const teams = pub.teams || [];
+
+    if (cat.phase === 'wheelReady') {
+      panel.innerHTML = `
+        <div class="card" style="text-align:center;">
+          <h3>🎡 Pronta a girare</h3>
+          <p class="muted">Categorie rimaste: ${cat.wheelSegments.map(c => `${c.emoji} ${c.label}`).join(' · ') || 'nessuna, sono state giocate tutte!'}</p>
+          <button id="category-spin-btn" class="btn btn-gold btn-lg" ${cat.wheelSegments.length ? '' : 'disabled'}>🎡 Gira la ruota sullo schermo!</button>
+        </div>`;
+      $('category-spin-btn').addEventListener('click', () => socket.emit('admin:category:spin'));
+      return;
+    }
+
+    if (cat.phase === 'intro' || cat.phase === 'claiming') {
+      const meta = CATEGORY_META[cat.categoryKey] || {};
+      const responderRows = teams.map(t => {
+        const r = cat.responders[t.id];
+        return `<div class="list-item"><span>${r ? '✅' : '⏳'}</span><div class="grow">${escapeHtml(t.name)}: ${r ? escapeHtml(r.playerName) : 'in attesa che qualcuno tocchi "Rispondo io"'}</div></div>`;
+      }).join('');
+      panel.innerHTML = `
+        <div class="card" style="text-align:center; background:${meta.color || '#333'}; color:#1a1a1a;">
+          <h2 style="margin:0;">${meta.emoji || ''} ${meta.label || cat.categoryKey}</h2>
+          <p style="color:#1a1a1a; opacity:0.75;">Domande in questa categoria: ${cat.questionsLeftInCategory}</p>
+        </div>
+        <div class="card" style="margin-top:12px;">
+          <h3>Chi risponde per ogni squadra</h3>
+          ${responderRows || '<p class="muted">Nessuna squadra.</p>'}
+          <button id="category-next-btn" class="btn btn-gold btn-block" style="margin-top:12px;">▶️ ${cat.phase === 'claiming' ? 'Prima domanda' : 'Inizia (vai alla prima domanda)'}</button>
+        </div>`;
+      $('category-next-btn').addEventListener('click', () => socket.emit('admin:category:nextQuestion'));
+      return;
+    }
+
+    if (cat.phase === 'question' || cat.phase === 'reveal') {
+      const q = adm.categoryCurrentQuestion;
+      const revealed = cat.phase === 'reveal';
+      const now = Date.now();
+      const rows = teams.map(t => {
+        const sub = cat.submissions[t.id];
+        const vis = adm.categoryVisibility[t.id];
+        const visBadge = (vis && vis.hidden && !sub) ? ' <span style="color:#ff8a8a;">⚠️ ha lasciato l\'app</span>' : '';
+        let status;
+        if (!sub && revealed) {
+          status = '— nessuna risposta';
+        } else if (!sub) {
+          const remaining = fmtSecs((cat.teamDeadlines[t.id] || now) - now);
+          status = `⏳ in attesa · ${remaining}`;
+        } else if (sub.timedOut) {
+          status = '⌛ tempo scaduto';
+        } else if (revealed) {
+          status = sub.correct ? '✅ corretta' : `❌ sbagliata (${q && q.options ? escapeHtml(q.options[sub.optionIndex] ?? '?') : '?'})`;
+        } else {
+          status = '✅ ha risposto';
+        }
+        return `<div class="list-item"><span>${escapeHtml(t.name)}</span><div class="grow">${status}${visBadge}</div></div>`;
+      }).join('');
+      const optionsHtml = q && q.options ? q.options.map((o, i) =>
+        `<div class="list-item" style="${revealed && i === q.correctIndex ? 'background:#2e7d32;' : ''}">${i === q.correctIndex && revealed ? '✅ ' : ''}${escapeHtml(o)}</div>`
+      ).join('') : '';
+      panel.innerHTML = `
+        <div class="card">
+          <h3>${q ? escapeHtml(q.text) : '(domanda non trovata)'}</h3>
+          ${optionsHtml}
+        </div>
+        <div class="card" style="margin-top:12px;">
+          <h3>Risposte squadre</h3>
+          ${rows}
+          <div class="row" style="margin-top:12px;">
+            ${!revealed ? '<button id="category-force-reveal-btn" class="btn btn-red">⏭️ Forza rivelazione</button>' : ''}
+            ${revealed ? `<button id="category-next-btn" class="btn btn-gold">▶️ ${cat.questionsLeftInCategory ? 'Prossima domanda' : 'Fine categoria'}</button>` : ''}
+          </div>
+        </div>`;
+      if (!revealed) $('category-force-reveal-btn').addEventListener('click', () => socket.emit('admin:category:forceReveal'));
+      if (revealed) $('category-next-btn').addEventListener('click', () => socket.emit('admin:category:nextQuestion'));
+      return;
+    }
+
+    if (cat.phase === 'exhausted') {
+      const meta = CATEGORY_META[cat.categoryKey] || {};
+      panel.innerHTML = `
+        <div class="card" style="text-align:center;">
+          <h3>🏁 Categoria ${meta.label || ''} esaurita!</h3>
+          <button id="category-back-wheel-btn" class="btn btn-gold btn-lg">🎡 Torna alla ruota</button>
+        </div>`;
+      $('category-back-wheel-btn').addEventListener('click', () => socket.emit('admin:category:backToWheel'));
+      return;
+    }
+
+    panel.innerHTML = '';
   }
 })();

@@ -36,6 +36,7 @@
     <button class="tab-btn" data-tab="questions">📋 Domande</button>
     <button class="tab-btn" data-tab="teams">👥 Squadre</button>
     <button class="tab-btn" data-tab="wheel">🎡 Ruota</button>
+    <button class="tab-btn" data-tab="categories">🧩 Categorie</button>
     <button class="tab-btn" data-tab="midnight">🎊 Mezzanotte</button>
   </nav>
 
@@ -105,11 +106,14 @@
         <option value="classic">❓ Classica (solo testo)</option>
         <option value="song">🎵 Indovina la canzone</option>
         <option value="image">🖼️ Indovina l'immagine</option>
+        <option value="multiple">🧩 Risposta multipla (modalità Categorie)</option>
       </select>
       <label>Domanda / testo mostrato</label>
       <textarea id="q-text" rows="2" placeholder="Es. In che anno è caduto il muro di Berlino?"></textarea>
-      <label>Risposta (visibile solo a te)</label>
-      <input id="q-answer" placeholder="Es. 1989">
+      <div id="q-answer-field">
+        <label>Risposta (visibile solo a te)</label>
+        <input id="q-answer" placeholder="Es. 1989">
+      </div>
       <label>Punti</label>
       <input id="q-points" type="number" value="10">
 
@@ -122,6 +126,19 @@
         <label>Canzone (audio)</label>
         <input type="file" id="q-audio-file" accept="audio/*">
         <div id="q-audio-preview" class="preview-row"></div>
+      </div>
+      <div id="q-multiple-field" style="display:none;">
+        <label>Categoria</label>
+        <select id="q-category">
+          <option value="lingue">🗣️ Lingue</option>
+          <option value="cg">🧠 Cultura Generale</option>
+          <option value="musica">🎵 Musica</option>
+          <option value="logica">🧩 Logica</option>
+          <option value="scienza">🔬 Scienza</option>
+        </select>
+        <label>Opzioni di risposta (seleziona il pallino di quella corretta)</label>
+        <div id="q-options-list"></div>
+        <button type="button" id="q-option-add-btn" class="btn" style="margin-top:8px;">+ Aggiungi opzione</button>
       </div>
 
       <div class="row" style="margin-top:16px;">
@@ -185,6 +202,20 @@
       <button id="spin-wheel-btn" class="btn btn-gold btn-lg">🎡 Gira la ruota sullo schermo!</button>
       <div class="row" style="justify-content:center; margin-top:16px;" id="apply-wheel-row"></div>
     </div>
+  </div>
+
+  <!-- CATEGORIES TAB -->
+  <div class="tab-panel" id="tab-categories">
+    <div class="card">
+      <h3>🧩 Modalità Categorie</h3>
+      <p class="muted">Ruota che estrae una categoria a sorpresa (in realtà sempre casuale davvero): le squadre rispondono simultaneamente a domande a risposta multipla dal telefono di un solo partecipante per squadra, scelto da loro prima di ogni categoria.</p>
+      <div class="row">
+        <button id="category-start-btn" class="btn btn-gold">▶️ Avvia Modalità Categorie</button>
+        <button id="category-stop-btn" class="btn btn-red">⏹️ Esci dalla modalità</button>
+        <button id="category-reset-used-btn" class="btn">♻️ Reset categorie usate</button>
+      </div>
+    </div>
+    <div id="category-panel" style="margin-top:16px;"></div>
   </div>
 
   <!-- MIDNIGHT TAB -->

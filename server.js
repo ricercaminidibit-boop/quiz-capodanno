@@ -122,6 +122,7 @@ app.get('/api/backup', (req, res) => {
     questions: db.get('questions').value(),
     wheel: db.get('wheel').value(),
     settings: db.get('settings').value(),
+    categoryGame: db.get('categoryGame').value(),
     assets: assetsWithData
   });
 });
@@ -143,7 +144,10 @@ app.post('/api/restore', express.json({ limit: '60mb' }), (req, res) => {
     if (Array.isArray(b.questions)) db.set('questions', b.questions).write();
     if (b.wheel && Array.isArray(b.wheel.segments)) db.set('wheel', b.wheel).write();
     if (b.settings) db.set('settings', b.settings).write();
+    if (b.categoryGame) db.set('categoryGame', b.categoryGame).write();
     round = freshRound();
+    clearAllCatTimers();
+    catRound = freshCatRound();
     res.json({ ok: true });
     broadcastAll();
   } catch (e) {
@@ -170,6 +174,114 @@ app.get('/api/qrcode', async (req, res) => {
 
 // ---------- Game state ----------
 const COLORS = ['#e53935', '#1e88e5', '#43a047', '#fdd835', '#8e24aa', '#fb8c00', '#00acc1', '#d81b60'];
+
+// ---------- Category quiz mode (ruota categorie + risposta multipla simultanea) ----------
+const CATEGORIES = [
+  { key: 'lingue', label: 'Lingue', color: '#f4a6a6', emoji: '🗣️' },
+  { key: 'cg', label: 'Cultura Generale', color: '#ffcf9e', emoji: '🧠' },
+  { key: 'musica', label: 'Musica', color: '#f6b4d6', emoji: '🎵' },
+  { key: 'logica', label: 'Logica', color: '#c9aef0', emoji: '🧩' },
+  { key: 'scienza', label: 'Scienza', color: '#a3c9f2', emoji: '🔬' }
+];
+const CATEGORY_TIME_LIMIT_SEC = { logica: 180 };
+const DEFAULT_CATEGORY_TIME_SEC = 90;
+
+function categoryTimeLimitMs(key) {
+  return (CATEGORY_TIME_LIMIT_SEC[key] || DEFAULT_CATEGORY_TIME_SEC) * 1000;
+}
+
+function shuffleArray(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function freshCatRound() {
+  return {
+    active: false,
+    phase: 'idle', // idle | wheelReady | intro | claiming | question | reveal | exhausted
+    categoryKey: null,
+    wheelResultIndex: null,
+    wheelSpinToken: null,
+    responders: {}, // teamId -> playerId
+    visibility: {}, // teamId -> { hidden, since }
+    queue: [],
+    currentQuestionId: null,
+    teamDeadlines: {}, // teamId -> timestamp ms
+    submissions: {}, // teamId -> { optionIndex, correct, timedOut, submittedAt }
+    timers: {} // teamId -> Timeout (not broadcast)
+  };
+}
+let catRound = freshCatRound();
+
+function remainingCategories() {
+  const used = db.get('categoryGame.usedCategories').value() || [];
+  return CATEGORIES.filter(c => !used.includes(c.key) || c.key === catRound.categoryKey);
+}
+
+function clearAllCatTimers() {
+  Object.values(catRound.timers).forEach(t => clearTimeout(t));
+  catRound.timers = {};
+}
+
+function checkCatAllSubmitted() {
+  const teams = db.get('teams').value();
+  if (!teams.length) return false;
+  return teams.every(t => catRound.submissions[t.id]);
+}
+
+function finishCatQuestionIfComplete() {
+  if (checkCatAllSubmitted()) {
+    clearAllCatTimers();
+    catRound.phase = 'reveal';
+    broadcastAll();
+  }
+}
+
+function scheduleCatTimeout(teamId) {
+  if (catRound.timers[teamId]) clearTimeout(catRound.timers[teamId]);
+  const delay = Math.max(50, catRound.teamDeadlines[teamId] - Date.now());
+  catRound.timers[teamId] = setTimeout(() => {
+    if (catRound.submissions[teamId]) return;
+    catRound.submissions[teamId] = { optionIndex: null, correct: false, timedOut: true, submittedAt: Date.now() };
+    finishCatQuestionIfComplete();
+    if (catRound.phase === 'question') broadcastAll();
+  }, delay);
+}
+
+function publicMultipleQuestion(q) {
+  if (!q) return null;
+  const { correctIndex, ...rest } = q;
+  return rest;
+}
+
+function catPublicState() {
+  const q = catRound.currentQuestionId ? db.get('questions').find({ id: catRound.currentQuestionId }).value() : null;
+  const revealed = catRound.phase === 'reveal';
+  return {
+    active: catRound.active,
+    phase: catRound.phase,
+    categoryKey: catRound.categoryKey,
+    wheelSegments: remainingCategories(),
+    wheelResultIndex: catRound.wheelResultIndex,
+    wheelSpinToken: catRound.wheelSpinToken,
+    question: publicMultipleQuestion(q),
+    responders: Object.fromEntries(Object.entries(catRound.responders).map(([teamId, playerId]) => {
+      const p = db.get('players').find({ id: playerId }).value();
+      return [teamId, { playerId, playerName: p ? p.name : '?' }];
+    })),
+    teamDeadlines: catRound.teamDeadlines,
+    submissions: Object.fromEntries(Object.entries(catRound.submissions).map(([tid, s]) => [
+      tid, revealed ? s : { submitted: true, timedOut: !!s.timedOut }
+    ])),
+    correctIndex: revealed && q ? q.correctIndex : null,
+    questionsLeftInCategory: catRound.queue.length,
+    timeLimitMs: catRound.categoryKey ? categoryTimeLimitMs(catRound.categoryKey) : null
+  };
+}
 
 function freshRound() {
   return {
@@ -206,7 +318,7 @@ function currentQuestion() {
 
 function publicQuestion(q) {
   if (!q) return null;
-  const { answer, ...rest } = q;
+  const { answer, correctIndex, ...rest } = q;
   return rest;
 }
 
@@ -237,7 +349,8 @@ function publicState() {
     rosterActive: !!db.get('settings.rosterEnabled').value() && db.get('roster').value().length > 0,
     rosterAvailable: db.get('roster').value()
       .filter(r => !r.claimedPlayerId)
-      .map(r => ({ id: r.id, name: r.name }))
+      .map(r => ({ id: r.id, name: r.name })),
+    category: catPublicState()
   };
 }
 
@@ -252,7 +365,9 @@ function adminState() {
       online: [...connectedPlayers.values()].some(c => c.playerId === p.id)
     })),
     onlineTeamIds: [...onlineTeamIds],
-    roster: db.get('roster').value()
+    roster: db.get('roster').value(),
+    categoryVisibility: catRound.visibility,
+    categoryCurrentQuestion: catRound.currentQuestionId ? db.get('questions').find({ id: catRound.currentQuestionId }).value() : null
   };
 }
 
@@ -481,6 +596,143 @@ io.on('connection', (socket) => {
     broadcastAll();
   });
 
+  // ---------- Category quiz mode ----------
+  onAdmin('admin:category:start', () => {
+    catRound.active = true;
+    catRound.phase = 'wheelReady';
+    broadcastAll();
+  });
+
+  onAdmin('admin:category:stop', () => {
+    clearAllCatTimers();
+    catRound = freshCatRound();
+    broadcastAll();
+  });
+
+  onAdmin('admin:category:spin', () => {
+    const remaining = remainingCategories();
+    if (!remaining.length) return;
+    const pick = remaining[Math.floor(Math.random() * remaining.length)];
+    catRound.categoryKey = pick.key;
+    catRound.wheelResultIndex = remaining.findIndex(c => c.key === pick.key);
+    catRound.wheelSpinToken = nanoid(6);
+    catRound.phase = 'intro';
+    catRound.responders = {};
+    catRound.visibility = {};
+    catRound.queue = shuffleArray(
+      db.get('questions').value().filter(q => q.type === 'multiple' && q.category === pick.key).map(q => q.id)
+    );
+    catRound.currentQuestionId = null;
+    catRound.teamDeadlines = {};
+    catRound.submissions = {};
+    broadcastAll();
+  });
+
+  onAdmin('admin:category:nextQuestion', () => {
+    if (!['claiming', 'reveal', 'intro'].includes(catRound.phase)) return;
+    clearAllCatTimers();
+    if (!catRound.queue.length) {
+      const used = db.get('categoryGame.usedCategories').value() || [];
+      if (catRound.categoryKey && !used.includes(catRound.categoryKey)) {
+        db.set('categoryGame.usedCategories', [...used, catRound.categoryKey]).write();
+      }
+      catRound.phase = 'exhausted';
+      catRound.currentQuestionId = null;
+      broadcastAll();
+      return;
+    }
+    const qId = catRound.queue.shift();
+    catRound.currentQuestionId = qId;
+    catRound.submissions = {};
+    const limitMs = categoryTimeLimitMs(catRound.categoryKey);
+    const now = Date.now();
+    db.get('teams').value().forEach(t => {
+      catRound.teamDeadlines[t.id] = now + limitMs;
+      scheduleCatTimeout(t.id);
+    });
+    catRound.phase = 'question';
+    broadcastAll();
+  });
+
+  onAdmin('admin:category:forceReveal', () => {
+    if (catRound.phase !== 'question') return;
+    clearAllCatTimers();
+    catRound.phase = 'reveal';
+    broadcastAll();
+  });
+
+  onAdmin('admin:category:backToWheel', () => {
+    clearAllCatTimers();
+    const used = db.get('categoryGame.usedCategories').value() || [];
+    if (catRound.categoryKey && !used.includes(catRound.categoryKey)) {
+      db.set('categoryGame.usedCategories', [...used, catRound.categoryKey]).write();
+    }
+    catRound.phase = 'wheelReady';
+    catRound.categoryKey = null;
+    catRound.currentQuestionId = null;
+    catRound.queue = [];
+    catRound.responders = {};
+    catRound.visibility = {};
+    catRound.teamDeadlines = {};
+    catRound.submissions = {};
+    broadcastAll();
+  });
+
+  onAdmin('admin:category:resetUsed', () => {
+    db.set('categoryGame.usedCategories', []).write();
+    broadcastAll();
+  });
+
+  socket.on('player:category:claim', () => {
+    const info = connectedPlayers.get(socket.id);
+    if (!info) return;
+    if (catRound.phase !== 'claiming' && catRound.phase !== 'intro') return;
+    if (catRound.responders[info.teamId]) return;
+    catRound.responders[info.teamId] = info.playerId;
+    if (catRound.phase === 'intro') catRound.phase = 'claiming';
+    broadcastAll();
+  });
+
+  socket.on('player:category:answer', ({ optionIndex } = {}) => {
+    const info = connectedPlayers.get(socket.id);
+    if (!info) return;
+    if (catRound.phase !== 'question') return;
+    if (catRound.responders[info.teamId] !== info.playerId) return;
+    if (catRound.submissions[info.teamId]) return;
+    const q = db.get('questions').find({ id: catRound.currentQuestionId }).value();
+    if (!q) return;
+    const now = Date.now();
+    const correct = Number(optionIndex) === q.correctIndex;
+    catRound.submissions[info.teamId] = { optionIndex: Number(optionIndex), correct, timedOut: false, submittedAt: now };
+    if (catRound.timers[info.teamId]) { clearTimeout(catRound.timers[info.teamId]); delete catRound.timers[info.teamId]; }
+    if (correct) {
+      const team = findTeam(info.teamId);
+      if (team) db.get('teams').find({ id: info.teamId }).assign({ score: (team.score || 0) + (q.points || 10) }).write();
+    }
+    let halved = false;
+    db.get('teams').value().forEach(t => {
+      if (t.id === info.teamId) return;
+      if (catRound.submissions[t.id]) return;
+      const remaining = catRound.teamDeadlines[t.id] - now;
+      if (remaining > 0) {
+        catRound.teamDeadlines[t.id] = now + Math.max(500, remaining / 2);
+        scheduleCatTimeout(t.id);
+        halved = true;
+      }
+    });
+    io.to('game').emit('fx:category:answered', { teamId: info.teamId, correct, halved });
+    finishCatQuestionIfComplete();
+    broadcastAll();
+  });
+
+  socket.on('player:category:visibility', ({ hidden } = {}) => {
+    const info = connectedPlayers.get(socket.id);
+    if (!info) return;
+    if (catRound.responders[info.teamId] !== info.playerId) return;
+    catRound.visibility[info.teamId] = { hidden: !!hidden, since: Date.now() };
+    broadcastAdmin();
+  });
+
   onAdmin('admin:team:score', ({ teamId, delta } = {}) => {
     const team = findTeam(teamId);
     if (!team) return;
@@ -497,9 +749,10 @@ io.on('connection', (socket) => {
 
   // ---------- Admin: questions ----------
   onAdmin('admin:question:add', (q = {}) => {
+    const type = ['classic', 'song', 'image', 'multiple'].includes(q.type) ? q.type : 'classic';
     const question = {
       id: nanoid(10),
-      type: ['classic', 'song', 'image'].includes(q.type) ? q.type : 'classic',
+      type,
       text: String(q.text || '').slice(0, 500),
       answer: String(q.answer || '').slice(0, 500),
       points: Number.isFinite(q.points) ? q.points : 10,
@@ -507,18 +760,25 @@ io.on('connection', (socket) => {
       audioAssetUrl: q.audioAssetUrl || null,
       createdAt: Date.now()
     };
+    if (type === 'multiple') {
+      question.category = CATEGORIES.some(c => c.key === q.category) ? q.category : CATEGORIES[0].key;
+      question.options = Array.isArray(q.options) ? q.options.map(o => String(o || '').slice(0, 200)).slice(0, 6).filter(Boolean) : [];
+      question.correctIndex = Number.isInteger(q.correctIndex) && q.correctIndex < question.options.length ? q.correctIndex : 0;
+    }
     db.get('questions').push(question).write();
     broadcastAdmin();
   });
 
   onAdmin('admin:question:update', ({ id, ...fields } = {}) => {
     if (!id) return;
-    const allowed = ['type', 'text', 'answer', 'points', 'imageAssetUrl', 'audioAssetUrl'];
+    const allowed = ['type', 'text', 'answer', 'points', 'imageAssetUrl', 'audioAssetUrl', 'category', 'options', 'correctIndex'];
     const patch = {};
     for (const k of allowed) if (k in fields) patch[k] = fields[k];
+    if (patch.options) patch.options = patch.options.map(o => String(o || '').slice(0, 200)).slice(0, 6).filter(Boolean);
     db.get('questions').find({ id }).assign(patch).write();
     broadcastAdmin();
     if (round.currentQuestionId === id) broadcastPublic();
+    if (catRound.currentQuestionId === id) broadcastPublic();
   });
 
   onAdmin('admin:question:delete', ({ id } = {}) => {
@@ -680,16 +940,25 @@ io.on('connection', (socket) => {
   // ---------- Admin: bulk question import ----------
   onAdmin('admin:question:bulkAdd', ({ questions } = {}) => {
     if (!Array.isArray(questions) || !questions.length) return;
-    const toAdd = questions.slice(0, 200).map(q => ({
-      id: nanoid(10),
-      type: ['classic', 'song', 'image'].includes(q.type) ? q.type : 'classic',
-      text: String(q.text || '').slice(0, 500),
-      answer: String(q.answer || '').slice(0, 500),
-      points: Number.isFinite(q.points) ? q.points : 10,
-      imageAssetUrl: q.imageAssetUrl || null,
-      audioAssetUrl: q.audioAssetUrl || null,
-      createdAt: Date.now()
-    })).filter(q => q.text);
+    const toAdd = questions.slice(0, 200).map(q => {
+      const type = ['classic', 'song', 'image', 'multiple'].includes(q.type) ? q.type : 'classic';
+      const out = {
+        id: nanoid(10),
+        type,
+        text: String(q.text || '').slice(0, 500),
+        answer: String(q.answer || '').slice(0, 500),
+        points: Number.isFinite(q.points) ? q.points : 10,
+        imageAssetUrl: q.imageAssetUrl || null,
+        audioAssetUrl: q.audioAssetUrl || null,
+        createdAt: Date.now()
+      };
+      if (type === 'multiple') {
+        out.category = CATEGORIES.some(c => c.key === q.category) ? q.category : CATEGORIES[0].key;
+        out.options = Array.isArray(q.options) ? q.options.map(o => String(o || '').slice(0, 200)).slice(0, 6).filter(Boolean) : [];
+        out.correctIndex = Number.isInteger(q.correctIndex) && q.correctIndex < out.options.length ? q.correctIndex : 0;
+      }
+      return out;
+    }).filter(q => q.text);
     if (!toAdd.length) return;
     db.get('questions').push(...toAdd).write();
     broadcastAdmin();
