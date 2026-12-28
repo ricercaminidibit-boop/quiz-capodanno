@@ -86,6 +86,8 @@
   let lastCatSongToken = null;
   const categoryAudioBadge = document.getElementById('category-audio-badge');
   const categoryQuestionImage = document.getElementById('category-question-image');
+  const categoryMatchGrid = document.getElementById('category-match-grid');
+  const categoryMatchCities = document.getElementById('category-match-cities');
   let wheelHideTimer = null;
   let showingWheel = false;
   let showingReveal = false;
@@ -573,7 +575,26 @@
       categoryOptionsList.innerHTML = `<div class="category-option correct">✅ ${escapeHtml(cat.referenceAnswer)}</div>`;
     }
 
-    if (q && q.imageAssetUrl) {
+    if (q && q.type === 'match') {
+      categoryMatchGrid.style.display = '';
+      categoryMatchCities.style.display = '';
+      categoryOptionsList.style.display = 'none';
+      categoryMatchGrid.innerHTML = (q.images || []).map(img => `
+        <div class="category-match-cell">
+          <div class="category-match-letter">${escapeHtml(img.letter)}</div>
+          <img src="${img.url}">
+        </div>`).join('');
+      categoryMatchCities.innerHTML = (q.cities || []).map((city, i) => {
+        const correctLetter = revealed && cat.correctLetters ? cat.correctLetters[i] : null;
+        return `<div class="category-match-city-row">${i + 1}. ${escapeHtml(city)}${correctLetter ? ` <strong>→ ${escapeHtml(correctLetter)}</strong>` : ''}</div>`;
+      }).join('');
+    } else {
+      categoryMatchGrid.style.display = 'none';
+      categoryMatchCities.style.display = 'none';
+      categoryOptionsList.style.display = '';
+    }
+
+    if (q && q.imageAssetUrl && q.type !== 'match') {
       categoryQuestionImage.src = q.imageAssetUrl;
       categoryQuestionImage.style.display = '';
     } else {

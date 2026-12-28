@@ -44,6 +44,8 @@
   const catOptionsList = document.getElementById('cat-options-list');
   const catOpenInputWrap = document.getElementById('cat-open-input-wrap');
   const catOpenInput = document.getElementById('cat-open-input');
+  const catMatchWrap = document.getElementById('cat-match-wrap');
+  const catMatchRows = document.getElementById('cat-match-rows');
   const catConfirmBtn = document.getElementById('cat-confirm-btn');
   const catWaitingView = document.getElementById('cat-waiting-view');
   const catRevealCard = document.getElementById('cat-reveal-card');
@@ -395,6 +397,34 @@
     });
   }
 
+  let catMatchOrder = [];
+  function renderCatMatchRows(q, disabled) {
+    catMatchRows.innerHTML = (q.cities || []).map((city, i) => `
+      <div class="row" style="align-items:center; gap:10px; margin-top:8px; background:rgba(255,255,255,0.05); border-radius:10px; padding:10px 12px;" data-match-row="${i}">
+        <strong style="flex:1;">${escapeHtml(city)}</strong>
+        <button type="button" class="btn" style="padding:8px 14px;" data-match-up="${i}" ${disabled ? 'disabled' : ''}>⬆️</button>
+        <span style="min-width:28px; text-align:center; font-size:1.3rem; font-weight:800;" data-match-letter="${i}">${catMatchOrder[i]}</span>
+        <button type="button" class="btn" style="padding:8px 14px;" data-match-down="${i}" ${disabled ? 'disabled' : ''}>⬇️</button>
+      </div>
+    `).join('');
+    catMatchRows.querySelectorAll('[data-match-up]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const i = Number(btn.dataset.matchUp);
+        if (i <= 0) return;
+        [catMatchOrder[i - 1], catMatchOrder[i]] = [catMatchOrder[i], catMatchOrder[i - 1]];
+        renderCatMatchRows(q, disabled);
+      });
+    });
+    catMatchRows.querySelectorAll('[data-match-down]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const i = Number(btn.dataset.matchDown);
+        if (i >= catMatchOrder.length - 1) return;
+        [catMatchOrder[i + 1], catMatchOrder[i]] = [catMatchOrder[i], catMatchOrder[i + 1]];
+        renderCatMatchRows(q, disabled);
+      });
+    });
+  }
+
   catOpenInput.addEventListener('input', () => {
     if (catOpenInput.disabled) return;
     catConfirmBtn.disabled = !catOpenInput.value.trim();
@@ -414,6 +444,10 @@
       catConfirmBtn.disabled = true;
       catSubmittedQuestionId = q.id;
       socket.emit('player:category:answer', { answerText: text });
+    } else if (q && q.type === 'match') {
+      catConfirmBtn.disabled = true;
+      catSubmittedQuestionId = q.id;
+      socket.emit('player:category:answer', { matchOrder: catMatchOrder });
     } else {
       if (catSelectedOption === null) return;
       catConfirmBtn.disabled = true;
@@ -516,20 +550,24 @@
         catResponderView.style.display = '';
         const alreadySubmitted = !!mySub || catSubmittedQuestionId === (q && q.id);
         const isOpen = q && q.type === 'open';
-        catOptionsList.style.display = isOpen ? 'none' : '';
+        const isMatch = q && q.type === 'match';
+        catOptionsList.style.display = (isOpen || isMatch) ? 'none' : '';
         catOpenInputWrap.style.display = isOpen ? '' : 'none';
+        catMatchWrap.style.display = isMatch ? '' : 'none';
         if (q && catOptionsList.dataset.qid !== q.id) {
           catSelectedOption = null;
           catSubmittedQuestionId = null;
           catOptionsList.dataset.qid = q.id;
           if (isOpen) { catOpenInput.value = ''; catOpenInput.disabled = alreadySubmitted; }
+          else if (isMatch) { catMatchOrder = (q.images || []).map(img => img.letter); renderCatMatchRows(q, alreadySubmitted); }
           else renderCatOptions(q, alreadySubmitted);
         }
         if (alreadySubmitted) {
           catOptionsList.querySelectorAll('[data-opt]').forEach(b => (b.disabled = true));
           catOpenInput.disabled = true;
+          catMatchRows.querySelectorAll('[data-match-up], [data-match-down]').forEach(b => (b.disabled = true));
         }
-        if (!isOpen && q) {
+        if (!isOpen && !isMatch && q) {
           const elim = (cat.fiftyFifty && cat.fiftyFifty[myTeamId]) || [];
           catOptionsList.querySelectorAll('[data-opt]').forEach(b => {
             if (elim.includes(Number(b.dataset.opt))) {
@@ -538,7 +576,7 @@
             }
           });
         }
-        catConfirmBtn.disabled = alreadySubmitted || (isOpen ? !catOpenInput.value.trim() : catSelectedOption === null);
+        catConfirmBtn.disabled = alreadySubmitted || (isOpen ? !catOpenInput.value.trim() : (isMatch ? false : catSelectedOption === null));
         catConfirmBtn.textContent = alreadySubmitted ? '✅ Risposta inviata' : '✅ Conferma risposta';
       } else {
         catResponderView.style.display = 'none';

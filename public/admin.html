@@ -109,6 +109,7 @@
         <option value="circuit">🔌 Circuito logico (buzzer)</option>
         <option value="multiple">🧩 Risposta multipla (modalità Categorie)</option>
         <option value="open">✍️ Risposta libera scritta (modalità Categorie)</option>
+        <option value="match">🗺️ Abbinamento immagini-elenco (modalità Categorie)</option>
       </select>
       <label>Domanda / testo mostrato</label>
       <textarea id="q-text" rows="2" placeholder="Es. In che anno è caduto il muro di Berlino?"></textarea>
@@ -154,6 +155,19 @@
         <label>Opzioni di risposta (seleziona il pallino di quella corretta)</label>
         <div id="q-options-list"></div>
         <button type="button" id="q-option-add-btn" class="btn" style="margin-top:8px;">+ Aggiungi opzione</button>
+      </div>
+
+      <div id="q-match-field" style="display:none;">
+        <label>Categoria</label>
+        <select id="q-match-category">
+          <option value="lingue">🗣️ Lingue</option>
+          <option value="cg">🧠 Cultura Generale</option>
+          <option value="musica">🎵 Musica</option>
+          <option value="logica">🧩 Logica</option>
+          <option value="scienza">🔬 Scienza</option>
+        </select>
+        <p class="muted">Carica 4 immagini (es. mappe), ognuna avrà una lettera A-D sullo schermo grande. Scrivi le 4 città/voci da abbinare e seleziona per ognuna la lettera corretta.</p>
+        <div id="q-match-images-list"></div>
       </div>
 
       <div class="row" style="margin-top:16px;">

@@ -2,7 +2,7 @@
   const $ = (id) => document.getElementById(id);
   const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-  const TYPE_EMOJI = { classic: '❓', song: '🎵', image: '🖼️', circuit: '🔌', multiple: '🧩', open: '✍️' };
+  const TYPE_EMOJI = { classic: '❓', song: '🎵', image: '🖼️', circuit: '🔌', multiple: '🧩', open: '✍️', match: '🗺️' };
   const CATEGORY_META = {
     lingue: { label: 'Lingue', color: '#f4a6a6', emoji: '🗣️' },
     cg: { label: 'Cultura Generale', color: '#ffcf9e', emoji: '🧠' },
@@ -139,13 +139,60 @@
     renderOptionsEditor();
   });
 
+  // ---------- Match (abbinamento immagini-elenco) editor ----------
+  const MATCH_LETTERS = ['A', 'B', 'C', 'D'];
+  let matchLocal = MATCH_LETTERS.map(() => ({ url: null, name: '', city: '', correctLetter: 'A' }));
+
+  function renderMatchEditor() {
+    const list = $('q-match-images-list');
+    list.innerHTML = matchLocal.map((m, i) => `
+      <div class="card" style="margin-top:10px; background:rgba(255,255,255,0.04);">
+        <div class="row" style="align-items:center; gap:10px;">
+          <strong style="min-width:22px;">${MATCH_LETTERS[i]}</strong>
+          <input type="file" accept="image/*" data-match-file="${i}">
+        </div>
+        <div data-match-preview="${i}" class="preview-row" style="margin-top:6px;">${m.url ? `<img src="${m.url}"><span class="muted">${escapeHtml(m.name || '')}</span>` : ''}</div>
+        <div class="row" style="margin-top:8px; gap:10px;">
+          <input type="text" data-match-city="${i}" value="${escapeHtml(m.city)}" placeholder="Città/voce da abbinare (es. Roma)" style="flex:1;">
+          <select data-match-correct="${i}">
+            ${MATCH_LETTERS.map(l => `<option value="${l}" ${m.correctLetter === l ? 'selected' : ''}>${l}</option>`).join('')}
+          </select>
+        </div>
+      </div>`).join('');
+    list.querySelectorAll('[data-match-file]').forEach(inp => {
+      inp.addEventListener('change', async (e) => {
+        const idx = Number(inp.dataset.matchFile);
+        const file = e.target.files[0];
+        if (!file) return;
+        const preview = list.querySelector(`[data-match-preview="${idx}"]`);
+        preview.innerHTML = '<span class="muted">Caricamento...</span>';
+        try {
+          const asset = await uploadFile(file);
+          matchLocal[idx].url = asset.url;
+          matchLocal[idx].name = asset.originalName;
+          preview.innerHTML = `<img src="${asset.url}"><span class="muted">${escapeHtml(asset.originalName)}</span>`;
+        } catch (err) {
+          preview.innerHTML = `<span class="muted" style="color:#ff8a8a;">${escapeHtml(err.message)}</span>`;
+        }
+      });
+    });
+    list.querySelectorAll('[data-match-city]').forEach(inp => {
+      inp.addEventListener('input', () => { matchLocal[Number(inp.dataset.matchCity)].city = inp.value; });
+    });
+    list.querySelectorAll('[data-match-correct]').forEach(sel => {
+      sel.addEventListener('change', () => { matchLocal[Number(sel.dataset.matchCorrect)].correctLetter = sel.value; });
+    });
+  }
+  renderMatchEditor();
+
   $('q-type').addEventListener('change', () => {
     const t = $('q-type').value;
     $('q-image-field').style.display = (t === 'image' || t === 'open') ? '' : 'none';
     $('q-audio-field').style.display = (t === 'song' || t === 'open') ? '' : 'none';
     $('q-multiple-field').style.display = t === 'multiple' ? '' : 'none';
     $('q-open-field').style.display = t === 'open' ? '' : 'none';
-    $('q-answer-field').style.display = (t === 'multiple' || t === 'open') ? 'none' : '';
+    $('q-match-field').style.display = t === 'match' ? '' : 'none';
+    $('q-answer-field').style.display = (t === 'multiple' || t === 'open' || t === 'match') ? 'none' : '';
   });
 
   $('q-image-file').addEventListener('change', async (e) => {
@@ -193,6 +240,9 @@
     optionsLocal = ['', '', '', ''];
     correctIndexLocal = 0;
     renderOptionsEditor();
+    $('q-match-category').value = 'lingue';
+    matchLocal = MATCH_LETTERS.map(() => ({ url: null, name: '', city: '', correctLetter: 'A' }));
+    renderMatchEditor();
     $('add-question-btn').textContent = 'Aggiungi alla banca domande';
     $('cancel-edit-btn').style.display = 'none';
   }
@@ -218,6 +268,14 @@
       $('q-open-category').value = q.category || 'lingue';
       $('q-reference-answer').value = q.referenceAnswer || '';
     }
+    if (q.type === 'match') {
+      $('q-match-category').value = q.category || 'lingue';
+      matchLocal = MATCH_LETTERS.map((letter, i) => {
+        const img = (q.images || [])[i] || {};
+        return { url: img.url || null, name: '', city: (q.cities || [])[i] || '', correctLetter: (q.correctLetters || [])[i] || 'A' };
+      });
+      renderMatchEditor();
+    }
     $('add-question-btn').textContent = '💾 Salva modifiche';
     $('cancel-edit-btn').style.display = '';
     goTab('questions');
@@ -239,15 +297,22 @@
       if (cleanOptions.length < 2) return alert('Inserisci almeno 2 opzioni.');
       if (correctIndexLocal >= cleanOptions.length) return alert('Seleziona quale opzione è quella corretta.');
     }
+    if (type === 'match') {
+      if (matchLocal.some(m => !m.url)) return alert('Carica tutte e 4 le immagini.');
+      if (matchLocal.some(m => !m.city.trim())) return alert('Scrivi tutte e 4 le città/voci da abbinare.');
+    }
 
     const payload = {
       type, text, answer, points,
       imageAssetUrl: (type === 'image' || type === 'open') ? uploadedImageUrl : null,
       audioAssetUrl: (type === 'song' || type === 'open') ? uploadedAudioUrl : null,
-      category: type === 'multiple' ? $('q-category').value : (type === 'open' ? $('q-open-category').value : undefined),
+      category: type === 'multiple' ? $('q-category').value : (type === 'open' ? $('q-open-category').value : (type === 'match' ? $('q-match-category').value : undefined)),
       options: type === 'multiple' ? optionsLocal.map(o => o.trim()).filter(Boolean) : undefined,
       correctIndex: type === 'multiple' ? correctIndexLocal : undefined,
-      referenceAnswer: type === 'open' ? $('q-reference-answer').value.trim() : undefined
+      referenceAnswer: type === 'open' ? $('q-reference-answer').value.trim() : undefined,
+      images: type === 'match' ? matchLocal.map(m => ({ url: m.url })) : undefined,
+      cities: type === 'match' ? matchLocal.map(m => m.city.trim()) : undefined,
+      correctLetters: type === 'match' ? matchLocal.map(m => m.correctLetter) : undefined
     };
 
     if (editingQuestionId) {
@@ -298,7 +363,7 @@
       list.innerHTML = '<p class="muted">Nessuna domanda ancora. Aggiungine una qui sopra.</p>';
     } else {
       list.innerHTML = adm.questions.map(q => {
-        const cat = (q.type === 'multiple' || q.type === 'open') ? CATEGORY_META[q.category] : null;
+        const cat = (q.type === 'multiple' || q.type === 'open' || q.type === 'match') ? CATEGORY_META[q.category] : null;
         const subtitle = q.type === 'multiple'
           ? `${cat ? cat.emoji + ' ' + cat.label : ''} · Corretta: ${escapeHtml((q.options || [])[q.correctIndex] || '?')} · ${q.points} pt`
           : q.type === 'open'
@@ -311,7 +376,7 @@
             <div>${escapeHtml(q.text)}</div>
             <div class="muted" style="font-size:0.85rem;">${subtitle}</div>
           </div>
-          ${(q.type === 'multiple' || q.type === 'open') ? '' : `<button class="btn" data-select="${q.id}">Carica ▶️</button>`}
+          ${(q.type === 'multiple' || q.type === 'open' || q.type === 'match') ? '' : `<button class="btn" data-select="${q.id}">Carica ▶️</button>`}
           <button class="icon-btn" data-edit="${q.id}" title="Modifica">✎</button>
           <button class="icon-btn" data-delete="${q.id}" title="Elimina">✕</button>
         </div>`;
