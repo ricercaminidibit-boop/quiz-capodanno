@@ -366,6 +366,89 @@ body { height: 100vh; overflow: hidden; }
 .category-options-list.very-compact-options { gap: 8px; }
 .category-options-list.very-compact-options .category-option { font-size: 0.9rem; padding: 10px 14px; line-height: 1.2; }
 
+.category-history-text {
+  font-size: clamp(1.1rem, 2.4vw, 1.7rem);
+  font-weight: 700;
+  max-width: 900px;
+  line-height: 1.3;
+  margin: 0;
+}
+.category-history-timer {
+  text-align: center;
+  font-size: 2.2rem;
+  font-weight: 800;
+  color: var(--gold);
+  flex-shrink: 0;
+}
+.category-history-map-area {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.category-history-map-wrap {
+  position: relative;
+  display: inline-block;
+  height: 100%;
+  width: auto;
+  max-width: 100%;
+}
+.category-history-map-img {
+  display: block;
+  height: 100%;
+  width: auto;
+  max-width: 100%;
+  border-radius: var(--radius-sm);
+}
+#category-history-circles {
+  position: absolute;
+  inset: 0;
+}
+.category-history-circle {
+  position: absolute;
+  width: 11%;
+  aspect-ratio: 1 / 1;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, 0.85);
+  background: rgba(20, 20, 30, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.category-history-circle img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+}
+.category-history-circle .category-history-name {
+  position: absolute;
+  top: 100%;
+  margin-top: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--gold);
+  color: #1a1a1a;
+  font-weight: 800;
+  font-size: 0.75rem;
+  padding: 2px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+  z-index: 2;
+}
+.category-history-circle.revealed {
+  animation: historyPop 0.5s ease;
+}
+@keyframes historyPop {
+  0% { transform: translate(-50%, -50%) scale(0.3); opacity: 0; }
+  60% { transform: translate(-50%, -50%) scale(1.15); opacity: 1; }
+  100% { transform: translate(-50%, -50%) scale(1); }
+}
+
 .category-match-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);

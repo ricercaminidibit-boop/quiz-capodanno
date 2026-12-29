@@ -183,13 +183,16 @@ const COLORS = ['#e53935', '#1e88e5', '#43a047', '#fdd835', '#8e24aa', '#fb8c00'
 const CATEGORIES = [
   { key: 'lingue', label: 'Lingue', color: '#f4a6a6', emoji: '🗣️' },
   { key: 'cg', label: 'Cultura Generale', color: '#ffcf9e', emoji: '🧠' },
-  { key: 'musica', label: 'Musica', color: '#f6b4d6', emoji: '🎵' },
+  { key: 'musica', label: 'Sarabanda', color: '#f6b4d6', emoji: '🎵' },
   { key: 'logica', label: 'Logica', color: '#c9aef0', emoji: '🧩' },
   { key: 'scienza', label: 'Scienza', color: '#a3c9f2', emoji: '🔬' },
-  { key: 'opera', label: "Riconosci l'opera", color: '#9fe0c7', emoji: '🖼️' }
+  { key: 'opera', label: "Riconosci l'opera", color: '#9fe0c7', emoji: '🖼️' },
+  { key: 'storia', label: 'Storia e Geografia', color: '#d9c9a3', emoji: '🗺️' }
 ];
 // Categorie giocate col buzzer classico (canzoni/quadri), non con domande a risposta multipla/aperta della ruota
 const BUZZER_CATEGORIES = new Set(['musica', 'opera']);
+// Categorie giocate col "gioco mappa" (rivelazione personaggi su un'immagine, timer condiviso, punti assegnati manualmente)
+const REVEAL_CATEGORIES = new Set(['storia']);
 const CATEGORY_TIME_LIMIT_SEC = { logica: 180 };
 const DEFAULT_CATEGORY_TIME_SEC = 90;
 
@@ -209,7 +212,7 @@ function shuffleArray(arr) {
 function freshCatRound() {
   return {
     active: false,
-    phase: 'idle', // idle | wheelReady | intro | claiming | question | reveal | exhausted
+    phase: 'idle', // idle | wheelReady | intro | claiming | question | reveal | exhausted | historyGame | historyScoring
     categoryKey: null,
     wheelResultIndex: null,
     wheelSpinToken: null,
@@ -222,7 +225,12 @@ function freshCatRound() {
     timers: {}, // teamId -> Timeout (not broadcast)
     songPlaying: false,
     songToken: null,
-    fiftyFifty: {} // teamId -> [eliminatedIndex1, eliminatedIndex2]
+    fiftyFifty: {}, // teamId -> [eliminatedIndex1, eliminatedIndex2]
+    historyQuestionId: null,
+    historyRevealed: [], // character ids already rivelati
+    historyTimerDeadline: null, // ms epoch, null se non avviato
+    historyTimerRunning: false,
+    historyTimerHandle: null // Timeout (not broadcast)
   };
 }
 let catRound = freshCatRound();
@@ -297,8 +305,29 @@ function catPublicState() {
     songToken: catRound.songToken,
     fiftyFifty: catRound.fiftyFifty,
     isBuzzerCategory: BUZZER_CATEGORIES.has(catRound.categoryKey),
+    isRevealCategory: REVEAL_CATEGORIES.has(catRound.categoryKey),
     pendingBuzzerCategory: db.get('categoryGame.pendingCategory').value() || null,
-    visibility: catRound.visibility
+    visibility: catRound.visibility,
+    historyGame: publicHistoryGame()
+  };
+}
+
+function publicHistoryGame() {
+  if (!['historyGame', 'historyScoring'].includes(catRound.phase)) return null;
+  const hq = catRound.historyQuestionId ? db.get('questions').find({ id: catRound.historyQuestionId }).value() : null;
+  if (!hq) return null;
+  return {
+    mapImageUrl: hq.mapImageUrl,
+    text: hq.text,
+    scoring: catRound.phase === 'historyScoring',
+    timerDeadline: catRound.historyTimerDeadline,
+    timerRunning: catRound.historyTimerRunning,
+    characters: (hq.characters || []).map(c => {
+      const isRevealed = catRound.historyRevealed.includes(c.id);
+      return isRevealed
+        ? { id: c.id, x: c.x, y: c.y, name: c.name, imageUrl: c.imageUrl, revealed: true }
+        : { id: c.id, x: c.x, y: c.y, revealed: false };
+    })
   };
 }
 
@@ -388,7 +417,8 @@ function adminState() {
     onlineTeamIds: [...onlineTeamIds],
     roster: db.get('roster').value(),
     categoryVisibility: catRound.visibility,
-    categoryCurrentQuestion: catRound.currentQuestionId ? db.get('questions').find({ id: catRound.currentQuestionId }).value() : null
+    categoryCurrentQuestion: catRound.currentQuestionId ? db.get('questions').find({ id: catRound.currentQuestionId }).value() : null,
+    categoryHistoryQuestion: catRound.historyQuestionId ? db.get('questions').find({ id: catRound.historyQuestionId }).value() : null
   };
 }
 
@@ -756,6 +786,77 @@ io.on('connection', (socket) => {
     broadcastAll();
   });
 
+  onAdmin('admin:category:historyStart', () => {
+    if (catRound.phase !== 'intro' || !REVEAL_CATEGORIES.has(catRound.categoryKey)) return;
+    const q = db.get('questions').find(x => x.type === 'history' && x.category === catRound.categoryKey).value();
+    if (!q) return;
+    if (catRound.historyTimerHandle) clearTimeout(catRound.historyTimerHandle);
+    catRound.historyQuestionId = q.id;
+    catRound.historyRevealed = [];
+    catRound.historyTimerDeadline = null;
+    catRound.historyTimerRunning = false;
+    catRound.historyTimerHandle = null;
+    catRound.phase = 'historyGame';
+    broadcastAll();
+  });
+
+  onAdmin('admin:category:historyTimerStart', () => {
+    if (catRound.phase !== 'historyGame' || catRound.historyTimerRunning) return;
+    const durationMs = 180000;
+    catRound.historyTimerDeadline = Date.now() + durationMs;
+    catRound.historyTimerRunning = true;
+    if (catRound.historyTimerHandle) clearTimeout(catRound.historyTimerHandle);
+    catRound.historyTimerHandle = setTimeout(() => {
+      catRound.historyTimerRunning = false;
+      broadcastAll();
+    }, durationMs);
+    broadcastAll();
+  });
+
+  onAdmin('admin:category:historyReveal', ({ characterId } = {}) => {
+    if (catRound.phase !== 'historyGame' || !characterId) return;
+    const q = catRound.historyQuestionId ? db.get('questions').find({ id: catRound.historyQuestionId }).value() : null;
+    if (!q) return;
+    const character = (q.characters || []).find(c => c.id === characterId);
+    if (!character || catRound.historyRevealed.includes(characterId)) return;
+    catRound.historyRevealed.push(characterId);
+    io.to('game').emit('fx:history:reveal', { name: character.name, imageUrl: character.imageUrl, x: character.x, y: character.y });
+    broadcastAll();
+  });
+
+  onAdmin('admin:category:historyFinish', () => {
+    if (catRound.phase !== 'historyGame') return;
+    if (catRound.historyTimerHandle) clearTimeout(catRound.historyTimerHandle);
+    catRound.historyTimerHandle = null;
+    catRound.historyTimerRunning = false;
+    catRound.phase = 'historyScoring';
+    broadcastAll();
+  });
+
+  onAdmin('admin:category:historyAwardPoints', ({ points } = {}) => {
+    if (catRound.phase !== 'historyScoring') return;
+    const awarded = [];
+    const entries = points && typeof points === 'object' ? Object.entries(points) : [];
+    entries.forEach(([teamId, n]) => {
+      const num = Number(n);
+      if (!Number.isFinite(num) || num <= 0) return;
+      const team = findTeam(teamId);
+      if (!team) return;
+      db.get('teams').find({ id: teamId }).assign({ score: (team.score || 0) + num }).write();
+      awarded.push({ teamId, teamName: team.name, color: team.color, points: num });
+    });
+    const usedKey = catRound.categoryKey;
+    const used = db.get('categoryGame.usedCategories').value() || [];
+    if (usedKey && !used.includes(usedKey)) {
+      db.set('categoryGame.usedCategories', [...used, usedKey]).write();
+    }
+    catRound = freshCatRound();
+    catRound.active = true;
+    catRound.phase = 'wheelReady';
+    if (awarded.length) io.to('game').emit('fx:history:pointsAwarded', { awarded });
+    broadcastAll();
+  });
+
   onAdmin('admin:category:forceReveal', () => {
     if (catRound.phase !== 'question') return;
     clearAllCatTimers();
@@ -953,7 +1054,7 @@ io.on('connection', (socket) => {
 
   // ---------- Admin: questions ----------
   onAdmin('admin:question:add', (q = {}) => {
-    const type = ['classic', 'song', 'image', 'circuit', 'multiple', 'open', 'match'].includes(q.type) ? q.type : 'classic';
+    const type = ['classic', 'song', 'image', 'circuit', 'multiple', 'open', 'match', 'history'].includes(q.type) ? q.type : 'classic';
     const question = {
       id: nanoid(10),
       type,
@@ -980,13 +1081,24 @@ io.on('connection', (socket) => {
       question.cities = Array.isArray(q.cities) ? q.cities.slice(0, 4).map(c => String(c || '').slice(0, 100)) : [];
       question.correctLetters = Array.isArray(q.correctLetters) ? q.correctLetters.slice(0, 4).map(l => letters.includes(l) ? l : 'A') : [];
     }
+    if (type === 'history') {
+      question.category = REVEAL_CATEGORIES.has(q.category) ? q.category : [...REVEAL_CATEGORIES][0];
+      question.mapImageUrl = String(q.mapImageUrl || '').slice(0, 500);
+      question.characters = Array.isArray(q.characters) ? q.characters.slice(0, 20).map((c, i) => ({
+        id: String((c && c.id) || `c${i}`).slice(0, 40),
+        name: String((c && c.name) || '').slice(0, 100),
+        imageUrl: String((c && c.imageUrl) || '').slice(0, 500),
+        x: Number.isFinite(c && c.x) ? c.x : 50,
+        y: Number.isFinite(c && c.y) ? c.y : 50
+      })) : [];
+    }
     db.get('questions').push(question).write();
     broadcastAdmin();
   });
 
   onAdmin('admin:question:update', ({ id, ...fields } = {}) => {
     if (!id) return;
-    const allowed = ['type', 'text', 'answer', 'points', 'imageAssetUrl', 'audioAssetUrl', 'category', 'options', 'correctIndex', 'referenceAnswer', 'images', 'cities', 'correctLetters'];
+    const allowed = ['type', 'text', 'answer', 'points', 'imageAssetUrl', 'audioAssetUrl', 'category', 'options', 'correctIndex', 'referenceAnswer', 'images', 'cities', 'correctLetters', 'mapImageUrl', 'characters'];
     const patch = {};
     for (const k of allowed) if (k in fields) patch[k] = fields[k];
     if (patch.options) patch.options = patch.options.map(o => String(o || '').slice(0, 200)).slice(0, 6).filter(Boolean);

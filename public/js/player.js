@@ -51,14 +51,16 @@
   const catRevealCard = document.getElementById('cat-reveal-card');
   const catRevealText = document.getElementById('cat-reveal-text');
   const catExhaustedCard = document.getElementById('cat-exhausted-card');
+  const catHistoryCard = document.getElementById('cat-history-card');
 
   const CATEGORY_META = {
     lingue: { label: 'Lingue', color: '#f4a6a6', emoji: '🗣️' },
     cg: { label: 'Cultura Generale', color: '#ffcf9e', emoji: '🧠' },
-    musica: { label: 'Musica', color: '#f6b4d6', emoji: '🎵' },
+    musica: { label: 'Sarabanda', color: '#f6b4d6', emoji: '🎵' },
     logica: { label: 'Logica', color: '#c9aef0', emoji: '🧩' },
     scienza: { label: 'Scienza', color: '#a3c9f2', emoji: '🔬' },
-    opera: { label: "Riconosci l'opera", color: '#9fe0c7', emoji: '🖼️' }
+    opera: { label: "Riconosci l'opera", color: '#9fe0c7', emoji: '🖼️' },
+    storia: { label: 'Storia e Geografia', color: '#d9c9a3', emoji: '🗺️' }
   };
 
   let myName = localStorage.getItem('nye_name') || '';
@@ -366,6 +368,7 @@
     catQuestionCard.style.display = 'none';
     catRevealCard.style.display = 'none';
     catExhaustedCard.style.display = 'none';
+    catHistoryCard.style.display = 'none';
   }
 
   function stopCatTimer() {
@@ -592,6 +595,12 @@
     if (cat.phase === 'exhausted') {
       stopCatTimer();
       catExhaustedCard.style.display = '';
+      return;
+    }
+
+    if (cat.phase === 'historyGame' || cat.phase === 'historyScoring') {
+      stopCatTimer();
+      catHistoryCard.style.display = '';
     }
   }
 

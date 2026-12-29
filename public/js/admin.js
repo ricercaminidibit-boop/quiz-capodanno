@@ -2,14 +2,15 @@
   const $ = (id) => document.getElementById(id);
   const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-  const TYPE_EMOJI = { classic: '❓', song: '🎵', image: '🖼️', circuit: '🔌', multiple: '🧩', open: '✍️', match: '🗺️' };
+  const TYPE_EMOJI = { classic: '❓', song: '🎵', image: '🖼️', circuit: '🔌', multiple: '🧩', open: '✍️', match: '🗺️', history: '🏛️' };
   const CATEGORY_META = {
     lingue: { label: 'Lingue', color: '#f4a6a6', emoji: '🗣️' },
     cg: { label: 'Cultura Generale', color: '#ffcf9e', emoji: '🧠' },
-    musica: { label: 'Musica', color: '#f6b4d6', emoji: '🎵' },
+    musica: { label: 'Sarabanda', color: '#f6b4d6', emoji: '🎵' },
     logica: { label: 'Logica', color: '#c9aef0', emoji: '🧩' },
     scienza: { label: 'Scienza', color: '#a3c9f2', emoji: '🔬' },
-    opera: { label: "Riconosci l'opera", color: '#9fe0c7', emoji: '🖼️' }
+    opera: { label: "Riconosci l'opera", color: '#9fe0c7', emoji: '🖼️' },
+    storia: { label: 'Storia e Geografia', color: '#d9c9a3', emoji: '🗺️' }
   };
 
   // ---------- Tabs ----------
@@ -185,6 +186,82 @@
   }
   renderMatchEditor();
 
+  // ---------- History (gioco mappa: rivela personaggi) editor ----------
+  let historyLocal = { mapUrl: null, mapName: '', characters: [] };
+
+  function renderHistoryEditor() {
+    $('q-history-map-preview').innerHTML = historyLocal.mapUrl
+      ? `<img src="${historyLocal.mapUrl}"><span class="muted">${escapeHtml(historyLocal.mapName || '')}</span>` : '';
+    const list = $('q-history-characters-list');
+    list.innerHTML = historyLocal.characters.map((c, i) => `
+      <div class="card" style="margin-top:10px; background:rgba(255,255,255,0.04);">
+        <div class="row" style="align-items:center; gap:10px;">
+          <input type="file" accept="image/*" data-history-file="${i}">
+          <button type="button" class="icon-btn" data-history-remove="${i}">✕</button>
+        </div>
+        <div data-history-preview="${i}" class="preview-row" style="margin-top:6px;">${c.url ? `<img src="${c.url}"><span class="muted">${escapeHtml(c.name || '')}</span>` : ''}</div>
+        <div class="row" style="margin-top:8px; gap:10px;">
+          <input type="text" data-history-charname="${i}" value="${escapeHtml(c.charName)}" placeholder="Nome del personaggio (es. Stalin)" style="flex:1;">
+        </div>
+        <div class="row" style="margin-top:8px; gap:10px;">
+          <label style="margin:0;">X % <input type="number" min="0" max="100" data-history-x="${i}" value="${c.x}" style="width:70px;"></label>
+          <label style="margin:0;">Y % <input type="number" min="0" max="100" data-history-y="${i}" value="${c.y}" style="width:70px;"></label>
+        </div>
+      </div>`).join('');
+    list.querySelectorAll('[data-history-file]').forEach(inp => {
+      inp.addEventListener('change', async (e) => {
+        const idx = Number(inp.dataset.historyFile);
+        const file = e.target.files[0];
+        if (!file) return;
+        const preview = list.querySelector(`[data-history-preview="${idx}"]`);
+        preview.innerHTML = '<span class="muted">Caricamento...</span>';
+        try {
+          const asset = await uploadFile(file);
+          historyLocal.characters[idx].url = asset.url;
+          historyLocal.characters[idx].name = asset.originalName;
+          preview.innerHTML = `<img src="${asset.url}"><span class="muted">${escapeHtml(asset.originalName)}</span>`;
+        } catch (err) {
+          preview.innerHTML = `<span class="muted" style="color:#ff8a8a;">${escapeHtml(err.message)}</span>`;
+        }
+      });
+    });
+    list.querySelectorAll('[data-history-charname]').forEach(inp => {
+      inp.addEventListener('input', () => { historyLocal.characters[Number(inp.dataset.historyCharname)].charName = inp.value; });
+    });
+    list.querySelectorAll('[data-history-x]').forEach(inp => {
+      inp.addEventListener('input', () => { historyLocal.characters[Number(inp.dataset.historyX)].x = Number(inp.value) || 0; });
+    });
+    list.querySelectorAll('[data-history-y]').forEach(inp => {
+      inp.addEventListener('input', () => { historyLocal.characters[Number(inp.dataset.historyY)].y = Number(inp.value) || 0; });
+    });
+    list.querySelectorAll('[data-history-remove]').forEach(b => {
+      b.addEventListener('click', () => {
+        historyLocal.characters.splice(Number(b.dataset.historyRemove), 1);
+        renderHistoryEditor();
+      });
+    });
+  }
+  renderHistoryEditor();
+
+  $('q-history-map-file').addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    $('q-history-map-preview').innerHTML = '<span class="muted">Caricamento...</span>';
+    try {
+      const asset = await uploadFile(file);
+      historyLocal.mapUrl = asset.url;
+      historyLocal.mapName = asset.originalName;
+      $('q-history-map-preview').innerHTML = `<img src="${asset.url}"><span class="muted">${escapeHtml(asset.originalName)}</span>`;
+    } catch (err) {
+      $('q-history-map-preview').innerHTML = `<span class="muted" style="color:#ff8a8a;">${escapeHtml(err.message)}</span>`;
+    }
+  });
+
+  $('q-history-add-char-btn').addEventListener('click', () => {
+    historyLocal.characters.push({ url: null, name: '', charName: '', x: 50, y: 50 });
+    renderHistoryEditor();
+  });
+
   $('q-type').addEventListener('change', () => {
     const t = $('q-type').value;
     $('q-image-field').style.display = (t === 'image' || t === 'open') ? '' : 'none';
@@ -192,7 +269,8 @@
     $('q-multiple-field').style.display = t === 'multiple' ? '' : 'none';
     $('q-open-field').style.display = t === 'open' ? '' : 'none';
     $('q-match-field').style.display = t === 'match' ? '' : 'none';
-    $('q-answer-field').style.display = (t === 'multiple' || t === 'open' || t === 'match') ? 'none' : '';
+    $('q-history-field').style.display = t === 'history' ? '' : 'none';
+    $('q-answer-field').style.display = (t === 'multiple' || t === 'open' || t === 'match' || t === 'history') ? 'none' : '';
   });
 
   $('q-image-file').addEventListener('change', async (e) => {
@@ -243,6 +321,9 @@
     $('q-match-category').value = 'lingue';
     matchLocal = MATCH_LETTERS.map(() => ({ url: null, name: '', city: '', correctLetter: 'A' }));
     renderMatchEditor();
+    historyLocal = { mapUrl: null, mapName: '', characters: [] };
+    $('q-history-map-file').value = '';
+    renderHistoryEditor();
     $('add-question-btn').textContent = 'Aggiungi alla banca domande';
     $('cancel-edit-btn').style.display = 'none';
   }
@@ -276,6 +357,14 @@
       });
       renderMatchEditor();
     }
+    if (q.type === 'history') {
+      historyLocal = {
+        mapUrl: q.mapImageUrl || null,
+        mapName: '',
+        characters: (q.characters || []).map(c => ({ url: c.imageUrl || null, name: '', charName: c.name || '', x: c.x, y: c.y }))
+      };
+      renderHistoryEditor();
+    }
     $('add-question-btn').textContent = '💾 Salva modifiche';
     $('cancel-edit-btn').style.display = '';
     goTab('questions');
@@ -301,18 +390,25 @@
       if (matchLocal.some(m => !m.url)) return alert('Carica tutte e 4 le immagini.');
       if (matchLocal.some(m => !m.city.trim())) return alert('Scrivi tutte e 4 le città/voci da abbinare.');
     }
+    if (type === 'history') {
+      if (!historyLocal.mapUrl) return alert('Carica l\'immagine di sfondo (mappa).');
+      if (!historyLocal.characters.length) return alert('Aggiungi almeno un personaggio.');
+      if (historyLocal.characters.some(c => !c.url || !c.charName.trim())) return alert('Ogni personaggio deve avere foto e nome.');
+    }
 
     const payload = {
       type, text, answer, points,
       imageAssetUrl: (type === 'image' || type === 'open') ? uploadedImageUrl : null,
       audioAssetUrl: (type === 'song' || type === 'open') ? uploadedAudioUrl : null,
-      category: type === 'multiple' ? $('q-category').value : (type === 'open' ? $('q-open-category').value : (type === 'match' ? $('q-match-category').value : undefined)),
+      category: type === 'multiple' ? $('q-category').value : (type === 'open' ? $('q-open-category').value : (type === 'match' ? $('q-match-category').value : (type === 'history' ? 'storia' : undefined))),
       options: type === 'multiple' ? optionsLocal.map(o => o.trim()).filter(Boolean) : undefined,
       correctIndex: type === 'multiple' ? correctIndexLocal : undefined,
       referenceAnswer: type === 'open' ? $('q-reference-answer').value.trim() : undefined,
       images: type === 'match' ? matchLocal.map(m => ({ url: m.url })) : undefined,
       cities: type === 'match' ? matchLocal.map(m => m.city.trim()) : undefined,
-      correctLetters: type === 'match' ? matchLocal.map(m => m.correctLetter) : undefined
+      correctLetters: type === 'match' ? matchLocal.map(m => m.correctLetter) : undefined,
+      mapImageUrl: type === 'history' ? historyLocal.mapUrl : undefined,
+      characters: type === 'history' ? historyLocal.characters.map((c, i) => ({ id: `c${i}`, name: c.charName.trim(), imageUrl: c.url, x: c.x, y: c.y })) : undefined
     };
 
     if (editingQuestionId) {
@@ -363,11 +459,15 @@
       list.innerHTML = '<p class="muted">Nessuna domanda ancora. Aggiungine una qui sopra.</p>';
     } else {
       list.innerHTML = adm.questions.map(q => {
-        const cat = (q.type === 'multiple' || q.type === 'open' || q.type === 'match') ? CATEGORY_META[q.category] : null;
+        const cat = (q.type === 'multiple' || q.type === 'open' || q.type === 'match' || q.type === 'history') ? CATEGORY_META[q.category] : null;
         const subtitle = q.type === 'multiple'
           ? `${cat ? cat.emoji + ' ' + cat.label : ''} · Corretta: ${escapeHtml((q.options || [])[q.correctIndex] || '?')} · ${q.points} pt`
           : q.type === 'open'
           ? `${cat ? cat.emoji + ' ' + cat.label : ''} · Risposta di riferimento: ${escapeHtml(q.referenceAnswer || '?')} · ${q.points} pt`
+          : q.type === 'match'
+          ? `${cat ? cat.emoji + ' ' + cat.label : ''} · Abbinamento: ${(q.cities || []).length} voci`
+          : q.type === 'history'
+          ? `${cat ? cat.emoji + ' ' + cat.label : ''} · Gioco mappa: ${(q.characters || []).length} personaggi`
           : `Risposta: ${escapeHtml(q.answer)} · ${q.points} pt`;
         return `
         <div class="list-item">
@@ -376,7 +476,7 @@
             <div>${escapeHtml(q.text)}</div>
             <div class="muted" style="font-size:0.85rem;">${subtitle}</div>
           </div>
-          ${(q.type === 'multiple' || q.type === 'open' || q.type === 'match') ? '' : `<button class="btn" data-select="${q.id}">Carica ▶️</button>`}
+          ${(q.type === 'multiple' || q.type === 'open' || q.type === 'match' || q.type === 'history') ? '' : `<button class="btn" data-select="${q.id}">Carica ▶️</button>`}
           <button class="icon-btn" data-edit="${q.id}" title="Modifica">✎</button>
           <button class="icon-btn" data-delete="${q.id}" title="Elimina">✕</button>
         </div>`;
@@ -396,7 +496,7 @@
 
     const sel = $('question-select');
     const prev = sel.value;
-    sel.innerHTML = adm.questions.filter(q => q.type !== 'multiple' && q.type !== 'open').map(q =>
+    sel.innerHTML = adm.questions.filter(q => !['multiple', 'open', 'match', 'history'].includes(q.type)).map(q =>
       `<option value="${q.id}">${TYPE_EMOJI[q.type] || '❓'} ${escapeHtml(q.text.slice(0, 50))}</option>`
     ).join('') || '<option value="">(nessuna domanda)</option>';
     if (prev) sel.value = prev;
@@ -807,6 +907,78 @@
       return;
     }
 
+    if (cat.phase === 'intro' && cat.isRevealCategory) {
+      const meta = CATEGORY_META[cat.categoryKey] || {};
+      panel.innerHTML = `
+        <div class="card" style="text-align:center; background:${meta.color || '#333'};">
+          <h2 style="margin:0; color:#1a1a1a;">${meta.emoji || ''} ${meta.label || cat.categoryKey}</h2>
+          <p style="color:#1a1a1a; opacity:0.8;">Gioco mappa: quando sei pronto avvia la rivelazione dei personaggi.</p>
+          <button id="category-history-start-btn" class="btn btn-gold btn-lg">🗺️ Inizia il gioco</button>
+        </div>`;
+      $('category-history-start-btn').addEventListener('click', () => socket.emit('admin:category:historyStart'));
+      return;
+    }
+
+    if (cat.phase === 'historyGame') {
+      const meta = CATEGORY_META[cat.categoryKey] || {};
+      const hq = adm.categoryHistoryQuestion;
+      const hg = cat.historyGame;
+      const characters = hq ? hq.characters : [];
+      const revealedIds = new Set((hg ? hg.characters : []).filter(c => c.revealed).map(c => c.id));
+      const charButtons = characters.map(c => `
+        <button class="btn" data-history-char="${c.id}" ${revealedIds.has(c.id) ? 'disabled style="opacity:0.5;"' : ''}>
+          ${revealedIds.has(c.id) ? '✅' : '🙈'} ${escapeHtml(c.name)}
+        </button>`).join('');
+      const timerLabel = hg && hg.timerRunning
+        ? `⏱️ <span id="history-timer-display">${Math.ceil(Math.max(0, hg.timerDeadline - Date.now()) / 1000)}s</span>`
+        : (hg && hg.timerDeadline ? '⏱️ Tempo scaduto' : 'Timer non ancora avviato');
+      panel.innerHTML = `
+        <div class="card" style="text-align:center; background:${meta.color || '#333'};">
+          <h2 style="margin:0; color:#1a1a1a;">${meta.emoji || ''} ${meta.label || cat.categoryKey}</h2>
+          <p style="color:#1a1a1a;">${escapeHtml(hq ? hq.text : '')}</p>
+        </div>
+        <div class="card" style="margin-top:12px; text-align:center;">
+          <p style="font-size:1.4rem; font-weight:800;">${timerLabel}</p>
+          <button id="history-timer-start-btn" class="btn btn-gold" ${hg && hg.timerRunning ? 'disabled' : ''}>▶️ Avvia timer (180s)</button>
+        </div>
+        <div class="card" style="margin-top:12px;">
+          <h3>Personaggi (tocca quando lo nominano)</h3>
+          <div class="grid" style="grid-template-columns: repeat(auto-fill, minmax(160px,1fr)); gap:8px; margin-top:8px;">${charButtons}</div>
+          <button id="history-finish-btn" class="btn btn-gold btn-block" style="margin-top:16px;">✅ Fine turno, assegna punti</button>
+        </div>`;
+      $('history-timer-start-btn').addEventListener('click', () => socket.emit('admin:category:historyTimerStart'));
+      $('history-finish-btn').addEventListener('click', () => socket.emit('admin:category:historyFinish'));
+      panel.querySelectorAll('[data-history-char]').forEach(b => {
+        b.addEventListener('click', () => socket.emit('admin:category:historyReveal', { characterId: b.dataset.historyChar }));
+      });
+      return;
+    }
+
+    if (cat.phase === 'historyScoring') {
+      const meta = CATEGORY_META[cat.categoryKey] || {};
+      const rows = teams.map(t => `
+        <div class="row" style="align-items:center; gap:10px; margin-top:8px;">
+          <span class="team-dot" style="background:${t.color}; width:14px; height:14px; border-radius:50%; display:inline-block;"></span>
+          <strong style="flex:1;">${escapeHtml(t.name)}</strong>
+          <input type="number" min="0" data-history-points="${t.id}" value="0" style="width:80px;">
+        </div>`).join('');
+      panel.innerHTML = `
+        <div class="card" style="text-align:center; background:${meta.color || '#333'};">
+          <h2 style="margin:0; color:#1a1a1a;">${meta.emoji || ''} ${meta.label || cat.categoryKey}: assegna i punti</h2>
+          <p style="color:#1a1a1a; opacity:0.8;">1 punto per personaggio indovinato: scrivi quanti punti ha fatto ciascuna squadra.</p>
+        </div>
+        <div class="card" style="margin-top:12px;">
+          ${rows || '<p class="muted">Nessuna squadra.</p>'}
+          <button id="history-award-btn" class="btn btn-gold btn-block" style="margin-top:16px;">💾 Conferma punti e torna alla ruota</button>
+        </div>`;
+      $('history-award-btn').addEventListener('click', () => {
+        const points = {};
+        panel.querySelectorAll('[data-history-points]').forEach(inp => { points[inp.dataset.historyPoints] = Number(inp.value) || 0; });
+        socket.emit('admin:category:historyAwardPoints', { points });
+      });
+      return;
+    }
+
     if (cat.phase === 'intro' || cat.phase === 'claiming') {
       const meta = CATEGORY_META[cat.categoryKey] || {};
       const responderRows = teams.map(t => {
@@ -911,4 +1083,13 @@
 
     panel.innerHTML = '';
   }
+
+  setInterval(() => {
+    const el = document.getElementById('history-timer-display');
+    if (!el || !pub || !pub.category || !pub.category.historyGame) return;
+    const hg = pub.category.historyGame;
+    if (!hg.timerRunning || !hg.timerDeadline) return;
+    const secs = Math.ceil(Math.max(0, hg.timerDeadline - Date.now()) / 1000);
+    el.textContent = `${secs}s`;
+  }, 300);
 })();

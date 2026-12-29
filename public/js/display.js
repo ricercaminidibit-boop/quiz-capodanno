@@ -11,8 +11,13 @@
     categoryIntro: document.getElementById('category-intro-view'),
     categoryQuestion: document.getElementById('category-question-view'),
     categoryExhausted: document.getElementById('category-exhausted-view'),
-    categoryAllDone: document.getElementById('category-all-done-view')
+    categoryAllDone: document.getElementById('category-all-done-view'),
+    categoryHistory: document.getElementById('category-history-view')
   };
+  const categoryHistoryText = document.getElementById('category-history-text');
+  const categoryHistoryTimer = document.getElementById('category-history-timer');
+  const categoryHistoryMapImg = document.getElementById('category-history-map-img');
+  const categoryHistoryCircles = document.getElementById('category-history-circles');
   const questionTypeBadge = document.getElementById('question-type-badge');
   const questionText = document.getElementById('question-text');
   const imageWrap = document.getElementById('image-wrap');
@@ -69,10 +74,11 @@
   const CATEGORY_META = {
     lingue: { label: 'Lingue', color: '#f4a6a6', emoji: '🗣️' },
     cg: { label: 'Cultura Generale', color: '#ffcf9e', emoji: '🧠' },
-    musica: { label: 'Musica', color: '#f6b4d6', emoji: '🎵' },
+    musica: { label: 'Sarabanda', color: '#f6b4d6', emoji: '🎵' },
     logica: { label: 'Logica', color: '#c9aef0', emoji: '🧩' },
     scienza: { label: 'Scienza', color: '#a3c9f2', emoji: '🔬' },
-    opera: { label: "Riconosci l'opera", color: '#9fe0c7', emoji: '🖼️' }
+    opera: { label: "Riconosci l'opera", color: '#9fe0c7', emoji: '🖼️' },
+    storia: { label: 'Storia e Geografia', color: '#d9c9a3', emoji: '🗺️' }
   };
 
   const TYPE_LABEL = { classic: '❓ Domanda', song: '🎵 Indovina la canzone', image: '🖼️ Indovina l\'immagine', circuit: '🔌 Circuito logico' };
@@ -515,7 +521,36 @@
       setView('categoryExhausted');
       return;
     }
+    if (cat.phase === 'historyGame' || cat.phase === 'historyScoring') {
+      stopCategoryTimers();
+      renderCategoryHistory(cat);
+      setView('categoryHistory');
+      return;
+    }
     setView('categoryWheel');
+  }
+
+  let historyTimerTick = null;
+  let historyRevealedSeen = new Set();
+
+  function renderCategoryHistory(cat) {
+    const hg = cat.historyGame;
+    if (!hg) return;
+    categoryHistoryText.textContent = hg.text || '';
+    categoryHistoryMapImg.src = hg.mapImageUrl || '';
+    categoryHistoryCircles.innerHTML = (hg.characters || []).map(c => `
+      <div class="category-history-circle${c.revealed ? ' revealed' : ''}" style="left:${c.x}%; top:${c.y}%;" data-history-circle="${c.id}">
+        ${c.revealed ? `<img src="${c.imageUrl}"><span class="category-history-name">${escapeHtml(c.name)}</span>` : ''}
+      </div>`).join('');
+
+    clearInterval(historyTimerTick);
+    const updateTimerText = () => {
+      if (!hg.timerDeadline) { categoryHistoryTimer.textContent = ''; return; }
+      const secs = Math.ceil(Math.max(0, hg.timerDeadline - Date.now()) / 1000);
+      categoryHistoryTimer.textContent = `⏱️ ${secs}s`;
+    };
+    updateTimerText();
+    if (hg.timerRunning) historyTimerTick = setInterval(updateTimerText, 250);
   }
 
   function runCategoryWheelSpin(cat) {
@@ -841,6 +876,21 @@
       tone(440, 0.12, 0.15, 'square', 0.18);
       setTimeout(() => categoryTeamTimers.classList.remove('halved-flash'), 700);
     }
+  });
+
+  socket.on('fx:history:reveal', () => {
+    sfxCorrect();
+    confettiBurst(confettiCanvas, { colors: ['#d9c9a3', '#f5c542', '#fff'] });
+  });
+
+  socket.on('fx:history:pointsAwarded', (d) => {
+    const awarded = (d && d.awarded) || [];
+    awarded.forEach((a, i) => {
+      setTimeout(() => {
+        confettiBurst(confettiCanvas, { colors: [a.color, '#f5c542', '#fff'] });
+        showBonusBanner(`✅ +${a.points} ${pointsWord(a.points)} a ${a.teamName}!`, a.color);
+      }, i * 2600);
+    });
   });
 
   function circuitWidgetMarkup() {

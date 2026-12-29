@@ -110,6 +110,7 @@
         <option value="multiple">🧩 Risposta multipla (modalità Categorie)</option>
         <option value="open">✍️ Risposta libera scritta (modalità Categorie)</option>
         <option value="match">🗺️ Abbinamento immagini-elenco (modalità Categorie)</option>
+        <option value="history">🏛️ Gioco mappa: rivela personaggi (modalità Categorie)</option>
       </select>
       <label>Domanda / testo mostrato</label>
       <textarea id="q-text" rows="2" placeholder="Es. In che anno è caduto il muro di Berlino?"></textarea>
@@ -168,6 +169,15 @@
         </select>
         <p class="muted">Carica 4 immagini (es. mappe), ognuna avrà una lettera A-D sullo schermo grande. Scrivi le 4 città/voci da abbinare e seleziona per ognuna la lettera corretta.</p>
         <div id="q-match-images-list"></div>
+      </div>
+
+      <div id="q-history-field" style="display:none;">
+        <label>Immagine di sfondo (es. mappa)</label>
+        <input type="file" id="q-history-map-file" accept="image/*">
+        <div id="q-history-map-preview" class="preview-row"></div>
+        <p class="muted" style="margin-top:10px;">Timer condiviso di 180 secondi avviato da te. Aggiungi i personaggi da far comparire sulla mappa quando li riveli: carica la foto, scrivi il nome, e la posizione del cerchio in percentuale (0 = sinistra/alto, 100 = destra/basso).</p>
+        <div id="q-history-characters-list"></div>
+        <button type="button" id="q-history-add-char-btn" class="btn" style="margin-top:8px;">+ Aggiungi personaggio</button>
       </div>
 
       <div class="row" style="margin-top:16px;">
