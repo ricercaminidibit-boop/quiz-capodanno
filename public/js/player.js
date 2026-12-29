@@ -519,6 +519,22 @@
       return;
     }
 
+    if (cat.phase === 'questionTextOnly') {
+      stopCatTimer();
+      catQuestionCard.style.display = '';
+      catQuestionBadge.style.background = meta.color || '#333';
+      catQuestionBadge.style.color = '#1a1a1a';
+      catQuestionBadge.textContent = `${meta.emoji || ''} ${meta.label || ''}`;
+      const q = cat.question;
+      catQuestionText.textContent = q ? q.text : '';
+      catQuestionImage.style.display = 'none';
+      catResponderView.style.display = 'none';
+      catRevealCard.style.display = 'none';
+      catWaitingView.style.display = '';
+      catWaitingView.textContent = '👀 Leggete bene la domanda... le opzioni arrivano tra poco!';
+      return;
+    }
+
     if (cat.phase === 'question' || cat.phase === 'reveal') {
       catQuestionCard.style.display = '';
       catQuestionBadge.style.background = meta.color || '#333';
@@ -600,6 +616,12 @@
     }
 
     if (cat.phase === 'historyGame' || cat.phase === 'historyScoring') {
+      stopCatTimer();
+      catHistoryCard.style.display = '';
+      return;
+    }
+
+    if (cat.phase === 'grid') {
       stopCatTimer();
       catHistoryCard.style.display = '';
     }

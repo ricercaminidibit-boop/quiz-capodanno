@@ -66,3 +66,23 @@
 
 .online-dot { width: 8px; height: 8px; border-radius: 50%; background: #3ecf6a; display:inline-block; }
 .offline-dot { width: 8px; height: 8px; border-radius: 50%; background: #555; display:inline-block; }
+
+.grid-table { display: flex; flex-direction: column; gap: 4px; }
+.grid-row { display: flex; gap: 4px; }
+.grid-cell {
+  flex: 1;
+  min-width: 70px;
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  font-size: 1.3rem;
+  text-align: center;
+  padding: 4px;
+}
+.grid-cell.grid-corner { background: transparent; }
+.grid-cell.grid-head { background: rgba(255,255,255,0.08); font-size: 0.85rem; font-weight: 600; }
+.grid-cell.grid-empty { background: rgba(255,255,255,0.04); border: 1px dashed rgba(255,255,255,0.25); cursor: pointer; }
+.grid-cell.grid-empty:hover { background: rgba(255,255,255,0.1); }
+.grid-cell.grid-filled { color: #1a1a1a; cursor: pointer; }

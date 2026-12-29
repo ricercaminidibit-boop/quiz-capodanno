@@ -519,6 +519,20 @@
   function renderControl() {
     if (!pub) return;
     $('current-phase-label').textContent = 'Fase: ' + pub.phase + (pub.podium ? ' · 🏆 podio in onda' : '');
+    const resumeBanner = $('resume-category-banner');
+    const pausedCat = pub.category && pub.category.pausedSessionCategory;
+    if (pausedCat) {
+      const meta = CATEGORY_META[pausedCat] || {};
+      resumeBanner.innerHTML = `
+        <div class="card" style="text-align:center; background:${meta.color || '#333'};">
+          <h3 style="margin:0; color:#1a1a1a;">🎤 In pausa dalla categoria ${meta.emoji || ''} ${meta.label || ''} per una domanda a buzzer</h3>
+          <p style="color:#1a1a1a; opacity:0.8;">Giudica la risposta qui sotto, poi torna alla categoria per continuare con le domande rimaste.</p>
+          <button id="resume-pause-btn" class="btn btn-gold btn-lg">↩️ Torna a ${meta.label || 'categoria'}</button>
+        </div>`;
+      $('resume-pause-btn').addEventListener('click', () => socket.emit('admin:category:resumeAfterPause'));
+    } else {
+      resumeBanner.innerHTML = '';
+    }
     if (!timeLimitInit && pub.settings && pub.settings.answerTimeLimit !== undefined) {
       $('answer-time-limit').value = pub.settings.answerTimeLimit;
       timeLimitInit = true;
@@ -997,6 +1011,77 @@
           <button id="category-next-btn" class="btn btn-gold btn-block" style="margin-top:12px;">▶️ ${cat.phase === 'claiming' ? 'Prima domanda' : 'Inizia (vai alla prima domanda)'}</button>
         </div>`;
       $('category-next-btn').addEventListener('click', () => socket.emit('admin:category:nextQuestion'));
+      return;
+    }
+
+    if (cat.phase === 'questionTextOnly') {
+      const q = adm.categoryCurrentQuestion;
+      panel.innerHTML = `
+        <div class="card">
+          <h3>${q ? escapeHtml(q.text) : '(domanda non trovata)'}</h3>
+          <p class="muted">Le opzioni sono nascoste: i telefoni e la TV mostrano solo il testo. Quando vuoi, mostra le opzioni e fai partire il timer.</p>
+          <button id="category-reveal-options-btn" class="btn btn-gold btn-block">👁️ Mostra opzioni e avvia timer</button>
+        </div>`;
+      $('category-reveal-options-btn').addEventListener('click', () => socket.emit('admin:category:revealOptions'));
+      return;
+    }
+
+    if (cat.phase === 'grid') {
+      const q = adm.categoryCurrentQuestion;
+      const rows = (q && q.rows) || [];
+      const cols = (q && q.cols) || [];
+      const shapes = ['⬛', '🔺', '⚪', '⭐', '💠'];
+      const shapeFor = (teamId) => {
+        const idx = teams.findIndex(t => t.id === teamId);
+        return idx >= 0 ? shapes[idx % shapes.length] : '?';
+      };
+      const legend = teams.map((t, i) => `<span class="list-item" style="display:inline-flex; gap:6px; align-items:center; background:${t.color};">${shapes[i % shapes.length]} ${escapeHtml(t.name)}</span>`).join(' ');
+      let headerRow = '<div class="grid-row"><div class="grid-cell grid-corner"></div>' + cols.map(c => `<div class="grid-cell grid-head">${escapeHtml(c)}</div>`).join('') + '</div>';
+      let bodyRows = rows.map((rLabel, r) => {
+        const cells = cols.map((c, cIdx) => {
+          const key = `${r}-${cIdx}`;
+          const occupant = cat.gridGame ? cat.gridGame.cells[key] : null;
+          if (occupant) {
+            const team = teams.find(t => t.id === occupant);
+            return `<div class="grid-cell grid-filled" style="background:${team ? team.color : '#555'};" data-grid-clear="${r}-${cIdx}">${shapeFor(occupant)}</div>`;
+          }
+          return `<div class="grid-cell grid-empty" data-grid-cell="${r}-${cIdx}"></div>`;
+        }).join('');
+        return `<div class="grid-row"><div class="grid-cell grid-head">${escapeHtml(rLabel)}</div>${cells}</div>`;
+      }).join('');
+      const teamOptions = teams.map(t => `<option value="${t.id}">${escapeHtml(t.name)}</option>`).join('');
+      panel.innerHTML = `
+        <div class="card">
+          <h3>${q ? escapeHtml(q.text) : 'Griglia'}</h3>
+          <p class="muted">Scegli la squadra, poi tocca una cella vuota per piazzare il suo segnalino (+1 punto). Tocca un segnalino per toglierlo (-1 punto, in caso di errore).</p>
+          <div class="row" style="margin-bottom:10px;">${legend}</div>
+          <label>Squadra attiva</label>
+          <select id="grid-active-team">${teamOptions}</select>
+          <div class="grid-table" style="margin-top:12px;">${headerRow}${bodyRows}</div>
+        </div>
+        <div class="card" style="margin-top:12px;">
+          <h3>🏆 Bonus finale (+3 punti)</h3>
+          <div class="row">
+            <select id="grid-bonus-team">${teamOptions}</select>
+            <button id="grid-bonus-btn" class="btn btn-gold">Assegna bonus +3</button>
+          </div>
+          <button id="grid-finish-btn" class="btn btn-block" style="margin-top:12px;">✅ Fine griglia, torna alla categoria</button>
+        </div>`;
+      panel.querySelectorAll('[data-grid-cell]').forEach(el => {
+        el.addEventListener('click', () => {
+          const [r, c] = el.dataset.gridCell.split('-');
+          const teamId = $('grid-active-team').value;
+          socket.emit('admin:category:gridPlace', { r: Number(r), c: Number(c), teamId });
+        });
+      });
+      panel.querySelectorAll('[data-grid-clear]').forEach(el => {
+        el.addEventListener('click', () => {
+          const [r, c] = el.dataset.gridClear.split('-');
+          socket.emit('admin:category:gridClear', { r: Number(r), c: Number(c) });
+        });
+      });
+      $('grid-bonus-btn').addEventListener('click', () => socket.emit('admin:category:gridBonus', { teamId: $('grid-bonus-team').value }));
+      $('grid-finish-btn').addEventListener('click', () => socket.emit('admin:category:gridFinish'));
       return;
     }
 

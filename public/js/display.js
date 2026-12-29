@@ -12,10 +12,13 @@
     categoryQuestion: document.getElementById('category-question-view'),
     categoryExhausted: document.getElementById('category-exhausted-view'),
     categoryAllDone: document.getElementById('category-all-done-view'),
-    categoryHistory: document.getElementById('category-history-view')
+    categoryHistory: document.getElementById('category-history-view'),
+    categoryGrid: document.getElementById('category-grid-view')
   };
   const categoryHistoryText = document.getElementById('category-history-text');
   const categoryHistoryTimer = document.getElementById('category-history-timer');
+  const categoryGridTitle = document.getElementById('category-grid-title');
+  const categoryGridTable = document.getElementById('category-grid-table');
   const categoryHistoryMapImg = document.getElementById('category-history-map-img');
   const categoryHistoryCircles = document.getElementById('category-history-circles');
   const questionTypeBadge = document.getElementById('question-type-badge');
@@ -510,9 +513,15 @@
       setView('categoryIntro');
       return;
     }
-    if (cat.phase === 'question' || cat.phase === 'reveal') {
+    if (cat.phase === 'questionTextOnly' || cat.phase === 'question' || cat.phase === 'reveal') {
       renderCategoryQuestion(state);
       setView('categoryQuestion');
+      return;
+    }
+    if (cat.phase === 'grid') {
+      stopCategoryTimers();
+      renderCategoryGrid(cat);
+      setView('categoryGrid');
       return;
     }
     if (cat.phase === 'exhausted') {
@@ -589,6 +598,37 @@
         <span>${r ? '✅ ' + escapeHtml(r.playerName) : '⏳ in attesa...'}</span>
       </div>`;
     }).join('');
+  }
+
+  const GRID_SHAPES = ['⬛', '🔺', '⚪', '⭐', '💠'];
+
+  function renderCategoryGrid(cat) {
+    const g = cat.gridGame;
+    const teams = (lastKnownState && lastKnownState.teams) || [];
+    if (!g) return;
+    categoryGridTitle.textContent = g.text || '';
+    const shapeFor = (teamId) => {
+      const idx = teams.findIndex(t => t.id === teamId);
+      return idx >= 0 ? GRID_SHAPES[idx % GRID_SHAPES.length] : '?';
+    };
+    const colorFor = (teamId) => {
+      const t = teams.find(t => t.id === teamId);
+      return t ? t.color : '#555';
+    };
+    let html = '<div class="category-grid-row"><div class="category-grid-cell category-grid-corner"></div>' +
+      (g.cols || []).map(c => `<div class="category-grid-cell category-grid-head">${escapeHtml(c)}</div>`).join('') + '</div>';
+    (g.rows || []).forEach((rLabel, r) => {
+      html += '<div class="category-grid-row">' +
+        `<div class="category-grid-cell category-grid-head">${escapeHtml(rLabel)}</div>` +
+        (g.cols || []).map((c, cIdx) => {
+          const occupant = g.cells[`${r}-${cIdx}`];
+          if (occupant) {
+            return `<div class="category-grid-cell category-grid-filled" style="background:${colorFor(occupant)}">${shapeFor(occupant)}</div>`;
+          }
+          return '<div class="category-grid-cell category-grid-empty"></div>';
+        }).join('') + '</div>';
+    });
+    categoryGridTable.innerHTML = html;
   }
 
   function renderCategoryQuestion(state) {
