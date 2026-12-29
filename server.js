@@ -190,8 +190,8 @@ const CATEGORIES = [
   { key: 'storia', label: 'Storia', color: '#d9c9a3', emoji: '🗺️' },
   { key: 'spettacolo', label: 'Spettacolo', color: '#f5e39e', emoji: '🎬' }
 ];
-// Categorie giocate col buzzer classico (canzoni/quadri), non con domande a risposta multipla/aperta della ruota
-const BUZZER_CATEGORIES = new Set(['musica', 'opera']);
+// Categoria di riferimento per i tipi domanda a buzzer quando non hanno un campo category esplicito
+const FALLBACK_CATEGORY_BY_TYPE = { song: 'musica', image: 'opera', circuit: 'logica' };
 // Categorie giocate col "gioco mappa" (rivelazione personaggi su un'immagine, timer condiviso, punti assegnati manualmente)
 const REVEAL_CATEGORIES = new Set(['storia']);
 const CATEGORY_TIME_LIMIT_SEC = { logica: 180 };
@@ -233,7 +233,11 @@ function freshCatRound() {
     historyTimerRunning: false,
     historyTimerHandle: null, // Timeout (not broadcast)
     gridQuestionId: null,
-    gridCells: {} // "r-c" -> teamId
+    gridCells: {}, // "r-c" -> teamId
+    buzzOrder: [], // [{teamId, teamName, color, time}] chi ha buzzato, in ordine
+    buzzExcluded: [], // teamId esclusi perché hanno già risposto male
+    buzzerOpen: false,
+    buzzDone: false
   };
 }
 let catRound = freshCatRound();
@@ -274,9 +278,10 @@ function scheduleCatTimeout(teamId) {
   }, delay);
 }
 
-function publicCategoryQuestion(q, phase) {
+function publicCategoryQuestion(q, phase, revealAnswer) {
   if (!q) return null;
-  const { correctIndex, referenceAnswer, correctLetters, ...rest } = q;
+  const { correctIndex, referenceAnswer, correctLetters, answer, ...rest } = q;
+  if (revealAnswer) rest.answer = answer;
   if (phase === 'questionTextOnly' && rest.options) {
     const { options, ...withoutOptions } = rest;
     return withoutOptions;
@@ -306,7 +311,7 @@ function catPublicState() {
     wheelSegments: remainingCategories(),
     wheelResultIndex: catRound.wheelResultIndex,
     wheelSpinToken: catRound.wheelSpinToken,
-    question: publicCategoryQuestion(q, catRound.phase),
+    question: publicCategoryQuestion(q, catRound.phase, catRound.phase === 'buzzQuestion' && catRound.buzzDone),
     responders: Object.fromEntries(Object.entries(catRound.responders).map(([teamId, playerId]) => {
       const p = db.get('players').find({ id: playerId }).value();
       return [teamId, { playerId, playerName: p ? p.name : '?' }];
@@ -323,10 +328,11 @@ function catPublicState() {
     songPlaying: catRound.songPlaying,
     songToken: catRound.songToken,
     fiftyFifty: catRound.fiftyFifty,
-    isBuzzerCategory: BUZZER_CATEGORIES.has(catRound.categoryKey),
     isRevealCategory: REVEAL_CATEGORIES.has(catRound.categoryKey),
-    pendingBuzzerCategory: db.get('categoryGame.pendingCategory').value() || null,
-    pausedSessionCategory: (db.get('categoryGame.pausedSession').value() || {}).categoryKey || null,
+    buzzOrder: catRound.buzzOrder,
+    buzzExcluded: catRound.buzzExcluded,
+    buzzerOpen: catRound.buzzerOpen,
+    buzzDone: catRound.buzzDone,
     visibility: catRound.visibility,
     historyGame: publicHistoryGame(),
     gridGame: publicGridGame()
@@ -372,6 +378,19 @@ let round = freshRound();
 let countdown = { active: false, targetTime: null, token: null };
 let podiumVisible = false;
 let scarsissima = { active: false, teamId: null, teamName: null, color: null, token: null, outcome: null, targetTeamId: null, targetTeamName: null };
+let lastSnapshot = null; // per il pulsante "Annulla ultima azione" (un solo livello)
+
+function snapshotForUndo() {
+  const { timers, historyTimerHandle, ...catRoundSafe } = catRound;
+  lastSnapshot = {
+    db: JSON.parse(JSON.stringify(db.getState())),
+    round: JSON.parse(JSON.stringify(round)),
+    catRound: JSON.parse(JSON.stringify(catRoundSafe)),
+    scarsissima: JSON.parse(JSON.stringify(scarsissima)),
+    podiumVisible,
+    countdown: JSON.parse(JSON.stringify(countdown))
+  };
+}
 
 function clearAnswerTimer() {
   round.answerDeadline = null;
@@ -531,9 +550,24 @@ io.on('connection', (socket) => {
   function onAdmin(event, handler) {
     socket.on(event, (payload) => {
       if (!socket.data.isAdmin) return;
+      if (event !== 'admin:undo') snapshotForUndo();
       handler(payload);
     });
   }
+
+  onAdmin('admin:undo', () => {
+    if (!lastSnapshot) return;
+    clearAllCatTimers();
+    if (catRound.historyTimerHandle) clearTimeout(catRound.historyTimerHandle);
+    db.setState(JSON.parse(JSON.stringify(lastSnapshot.db))).write();
+    round = JSON.parse(JSON.stringify(lastSnapshot.round));
+    catRound = { ...JSON.parse(JSON.stringify(lastSnapshot.catRound)), timers: {}, historyTimerHandle: null };
+    scarsissima = JSON.parse(JSON.stringify(lastSnapshot.scarsissima));
+    podiumVisible = lastSnapshot.podiumVisible;
+    countdown = JSON.parse(JSON.stringify(lastSnapshot.countdown));
+    lastSnapshot = null;
+    broadcastAll();
+  });
 
   socket.on('hello', ({ role, playerId, name, adminPassword } = {}) => {
     socket.data.role = role;
@@ -748,7 +782,11 @@ io.on('connection', (socket) => {
     catRound.responders = {};
     catRound.visibility = {};
     catRound.queue = shuffleArray(
-      db.get('questions').value().filter(q => ['multiple', 'open', 'match', 'song', 'grid'].includes(q.type) && q.category === pick.key).map(q => q.id)
+      db.get('questions').value().filter(q => {
+        if (!['multiple', 'open', 'match', 'song', 'grid', 'image', 'circuit'].includes(q.type)) return false;
+        const effectiveCategory = q.category || FALLBACK_CATEGORY_BY_TYPE[q.type] || null;
+        return effectiveCategory === pick.key;
+      }).map(q => q.id)
     );
     catRound.currentQuestionId = null;
     catRound.teamDeadlines = {};
@@ -758,7 +796,8 @@ io.on('connection', (socket) => {
   });
 
   onAdmin('admin:category:nextQuestion', () => {
-    if (!['claiming', 'reveal', 'intro'].includes(catRound.phase)) return;
+    if (catRound.phase === 'buzzQuestion' && !catRound.buzzDone) return;
+    if (!['claiming', 'reveal', 'intro', 'buzzQuestion'].includes(catRound.phase)) return;
     clearAllCatTimers();
     if (!catRound.queue.length) {
       const used = db.get('categoryGame.usedCategories').value() || [];
@@ -773,19 +812,15 @@ io.on('connection', (socket) => {
     const qId = catRound.queue.shift();
     const q = db.get('questions').find({ id: qId }).value();
 
-    if (q && q.type === 'song') {
-      // Domanda a buzzer (es. sigla) mescolata nella categoria: mettiamo in pausa
-      // la modalità categorie e passiamo al buzzer classico, per riprendere dopo.
-      db.set('categoryGame.pausedSession', {
-        categoryKey: catRound.categoryKey,
-        queue: catRound.queue,
-        responders: catRound.responders,
-        visibility: catRound.visibility
-      }).write();
-      round = freshRound();
-      round.phase = 'question';
-      round.currentQuestionId = qId;
-      catRound = freshCatRound();
+    if (q && ['song', 'image', 'circuit'].includes(q.type)) {
+      catRound.currentQuestionId = qId;
+      catRound.buzzOrder = [];
+      catRound.buzzExcluded = [];
+      catRound.buzzerOpen = true;
+      catRound.buzzDone = false;
+      catRound.songPlaying = false;
+      catRound.songToken = nanoid(6);
+      catRound.phase = 'buzzQuestion';
       broadcastAll();
       return;
     }
@@ -833,24 +868,52 @@ io.on('connection', (socket) => {
     broadcastAll();
   });
 
-  onAdmin('admin:category:resumeAfterPause', () => {
-    const session = db.get('categoryGame.pausedSession').value();
-    if (!session) return;
-    db.set('categoryGame.pausedSession', null).write();
-    catRound = freshCatRound();
-    catRound.active = true;
-    catRound.categoryKey = session.categoryKey;
-    catRound.queue = session.queue || [];
-    catRound.responders = session.responders || {};
-    catRound.visibility = session.visibility || {};
-    if (!catRound.queue.length) {
-      const used = db.get('categoryGame.usedCategories').value() || [];
-      if (!used.includes(session.categoryKey)) {
-        db.set('categoryGame.usedCategories', [...used, session.categoryKey]).write();
-      }
-      catRound.phase = 'exhausted';
+  socket.on('player:category:buzz', () => {
+    const info = connectedPlayers.get(socket.id);
+    if (!info) return;
+    if (catRound.phase !== 'buzzQuestion' || !catRound.buzzerOpen) return;
+    if (catRound.responders[info.teamId] !== info.playerId) return;
+    if (catRound.buzzExcluded.includes(info.teamId)) return;
+    if (catRound.buzzOrder.some(b => b.teamId === info.teamId)) return;
+    const team = findTeam(info.teamId);
+    if (!team) return;
+    catRound.buzzOrder.push({ teamId: team.id, teamName: team.name, color: team.color, time: Date.now() });
+    catRound.buzzerOpen = false;
+    catRound.songPlaying = false;
+    io.to('game').emit('fx:buzz', { teamId: team.id });
+    broadcastAll();
+  });
+
+  onAdmin('admin:category:buzzJudge', ({ teamId, correct } = {}) => {
+    if (catRound.phase !== 'buzzQuestion') return;
+    const q = db.get('questions').find({ id: catRound.currentQuestionId }).value();
+    if (!q) return;
+    const team = findTeam(teamId);
+    if (!team) return;
+    if (correct) {
+      db.get('teams').find({ id: teamId }).assign({ score: (team.score || 0) + (q.points || 10) }).write();
+      applyStreakUpdate(teamId, true);
+      catRound.buzzDone = true;
+      catRound.buzzerOpen = false;
+      catRound.songPlaying = false;
+      io.to('game').emit('fx:category:answered', { teamId, teamName: team.name, color: team.color, correct: true, halved: false, points: q.points || 10 });
     } else {
-      catRound.phase = 'claiming';
+      applyStreakUpdate(teamId, false);
+      if (!catRound.buzzExcluded.includes(teamId)) catRound.buzzExcluded.push(teamId);
+      catRound.buzzOrder = catRound.buzzOrder.filter(b => b.teamId !== teamId);
+      io.to('game').emit('fx:category:answered', { teamId, teamName: team.name, color: team.color, correct: false, halved: false, points: 0 });
+      const remainingTeams = db.get('teams').value().filter(t => !catRound.buzzExcluded.includes(t.id));
+      if (!remainingTeams.length) {
+        catRound.buzzDone = true;
+        catRound.buzzerOpen = false;
+        catRound.songPlaying = false;
+      } else if (q.type === 'song') {
+        catRound.buzzerOpen = false;
+        catRound.songPlaying = false;
+        catRound.songToken = nanoid(6);
+      } else {
+        catRound.buzzerOpen = true;
+      }
     }
     broadcastAll();
   });
@@ -879,11 +942,13 @@ io.on('connection', (socket) => {
     broadcastAll();
   });
 
-  onAdmin('admin:category:gridBonus', ({ teamId } = {}) => {
+  onAdmin('admin:category:gridBonus', () => {
     if (catRound.phase !== 'grid') return;
-    const team = findTeam(teamId);
-    if (!team) return;
-    db.get('teams').find({ id: teamId }).assign({ score: (team.score || 0) + 3 }).write();
+    const teams = db.get('teams').value();
+    if (!teams.length) return;
+    const top = teams.reduce((best, t) => (t.score || 0) > (best.score || 0) ? t : best, teams[0]);
+    db.get('teams').find({ id: top.id }).assign({ score: (top.score || 0) + 3 }).write();
+    io.to('game').emit('fx:category:answered', { teamId: top.id, teamName: top.name, color: top.color, correct: true, halved: false, points: 3 });
     broadcastAll();
   });
 
@@ -892,27 +957,6 @@ io.on('connection', (socket) => {
     catRound.gridQuestionId = null;
     catRound.currentQuestionId = null;
     catRound.phase = 'claiming';
-    broadcastAll();
-  });
-
-  onAdmin('admin:category:handoffToBuzzer', () => {
-    if (catRound.phase !== 'intro' || !BUZZER_CATEGORIES.has(catRound.categoryKey)) return;
-    clearAllCatTimers();
-    db.set('categoryGame.pendingCategory', catRound.categoryKey).write();
-    catRound = freshCatRound();
-    broadcastAll();
-  });
-
-  onAdmin('admin:category:resumeFromBuzzer', () => {
-    const pending = db.get('categoryGame.pendingCategory').value();
-    if (!pending) return;
-    const used = db.get('categoryGame.usedCategories').value() || [];
-    if (!used.includes(pending)) {
-      db.set('categoryGame.usedCategories', [...used, pending]).write();
-    }
-    db.set('categoryGame.pendingCategory', null).write();
-    catRound.active = true;
-    catRound.phase = 'wheelReady';
     broadcastAll();
   });
 
@@ -1095,6 +1139,7 @@ io.on('connection', (socket) => {
 
   onAdmin('admin:category:song:play', () => {
     catRound.songPlaying = true;
+    if (catRound.phase === 'buzzQuestion' && !catRound.buzzDone) catRound.buzzerOpen = true;
     broadcastPublic();
   });
 

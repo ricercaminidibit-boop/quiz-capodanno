@@ -128,7 +128,7 @@ body { height: 100vh; overflow: hidden; }
   align-items: center;
   justify-content: center;
   text-align: center;
-  gap: 14px;
+  gap: 10px;
 }
 
 .q-text {
@@ -366,6 +366,19 @@ body { height: 100vh; overflow: hidden; }
 .category-options-list.very-compact-options { gap: 8px; }
 .category-options-list.very-compact-options .category-option { font-size: 0.9rem; padding: 10px 14px; line-height: 1.2; }
 
+.category-buzz-status {
+  text-align: center;
+  margin: 18px 0;
+  font-size: 1.6rem;
+}
+.category-buzz-reveal {
+  text-align: center;
+  font-size: 1.4rem;
+  font-weight: 700;
+  margin-top: 14px;
+  color: #f5c542;
+}
+
 .category-history-text {
   font-size: clamp(1.1rem, 2.4vw, 1.7rem);
   font-weight: 700;
@@ -558,6 +571,10 @@ body { height: 100vh; overflow: hidden; }
   justify-content: space-between;
   font-weight: 700;
   margin-bottom: 8px;
+}
+.category-timer-seconds {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.85;
 }
 .category-timer-track {
   height: 10px;

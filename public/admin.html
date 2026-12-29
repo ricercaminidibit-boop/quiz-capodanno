@@ -31,11 +31,14 @@
     <span id="conn-dot" class="chip" style="background:#333;">● offline</span>
   </div>
 
+  <div class="row" style="justify-content:flex-end; margin-top:6px;">
+    <button id="undo-btn" class="btn btn-red">↩️ Annulla ultima azione</button>
+  </div>
+
   <nav class="tabs" id="tabs">
     <button class="tab-btn active" data-tab="control">🎮 Controllo</button>
     <button class="tab-btn" data-tab="questions">📋 Domande</button>
     <button class="tab-btn" data-tab="teams">👥 Squadre</button>
-    <button class="tab-btn" data-tab="wheel">🎡 Ruota</button>
     <button class="tab-btn" data-tab="categories">🧩 Categorie</button>
     <button class="tab-btn" data-tab="midnight">🎊 Mezzanotte</button>
   </nav>
@@ -60,8 +63,6 @@
         <button id="save-time-limit-btn" class="btn">💾 Salva</button>
       </div>
     </div>
-
-    <div id="resume-category-banner"></div>
 
     <div class="card" id="current-question-card" style="display:none;">
       <h3 id="cq-text"></h3>
@@ -234,19 +235,6 @@
   </div>
 
   <!-- WHEEL TAB -->
-  <div class="tab-panel" id="tab-wheel">
-    <div class="card">
-      <h3>🎡 Spicchi della ruota</h3>
-      <div id="wheel-segments-list"></div>
-      <button id="add-segment-btn" class="btn" style="margin-top:10px;">➕ Aggiungi spicchio</button>
-      <button id="save-wheel-btn" class="btn btn-gold" style="margin-top:10px;">💾 Salva ruota</button>
-    </div>
-    <div class="card" style="margin-top:16px; text-align:center;">
-      <button id="spin-wheel-btn" class="btn btn-gold btn-lg">🎡 Gira la ruota sullo schermo!</button>
-      <div class="row" style="justify-content:center; margin-top:16px;" id="apply-wheel-row"></div>
-    </div>
-  </div>
-
   <!-- CATEGORIES TAB -->
   <div class="tab-panel" id="tab-categories">
     <div class="card">
@@ -258,6 +246,7 @@
         <button id="category-reset-used-btn" class="btn">♻️ Reset categorie usate</button>
       </div>
     </div>
+    <div id="category-bonus-bar" style="margin-top:12px;"></div>
     <div id="category-panel" style="margin-top:16px;"></div>
   </div>
 

@@ -28,6 +28,10 @@
   }
   document.querySelector('.tab-btn[data-tab="teams"]').addEventListener('click', renderRosterEditor);
 
+  $('undo-btn').addEventListener('click', () => {
+    if (confirm('Annullare l\'ultima azione e tornare alla situazione di un attimo fa?')) socket.emit('admin:undo');
+  });
+
   // ---------- Auth ----------
   let adminPassword = sessionStorage.getItem('nye_admin_pw') || '';
   let authAttempted = !!adminPassword;
@@ -59,8 +63,6 @@
   let adm = null;
   let uploadedImageUrl = null;
   let uploadedAudioUrl = null;
-  let wheelSegmentsLocal = null;
-  let lastWheelFxResult = null;
   let editingQuestionId = null;
   let timeLimitInit = false;
 
@@ -77,20 +79,12 @@
 
   socket.on('state:public', (state) => {
     pub = state;
-    if (!wheelSegmentsLocal) {
-      wheelSegmentsLocal = state.wheel.segments.map(s => ({ ...s }));
-      renderWheelEditor();
-    }
     renderAll();
   });
   socket.on('state:admin', (state) => {
     adm = state;
     hideAuthOverlay();
     renderAll();
-  });
-  socket.on('fx:wheelResult', (d) => {
-    lastWheelFxResult = d;
-    renderApplyWheelRow();
   });
 
   // ---------- Upload helper ----------
@@ -519,20 +513,6 @@
   function renderControl() {
     if (!pub) return;
     $('current-phase-label').textContent = 'Fase: ' + pub.phase + (pub.podium ? ' · 🏆 podio in onda' : '');
-    const resumeBanner = $('resume-category-banner');
-    const pausedCat = pub.category && pub.category.pausedSessionCategory;
-    if (pausedCat) {
-      const meta = CATEGORY_META[pausedCat] || {};
-      resumeBanner.innerHTML = `
-        <div class="card" style="text-align:center; background:${meta.color || '#333'};">
-          <h3 style="margin:0; color:#1a1a1a;">🎤 In pausa dalla categoria ${meta.emoji || ''} ${meta.label || ''} per una domanda a buzzer</h3>
-          <p style="color:#1a1a1a; opacity:0.8;">Giudica la risposta qui sotto, poi torna alla categoria per continuare con le domande rimaste.</p>
-          <button id="resume-pause-btn" class="btn btn-gold btn-lg">↩️ Torna a ${meta.label || 'categoria'}</button>
-        </div>`;
-      $('resume-pause-btn').addEventListener('click', () => socket.emit('admin:category:resumeAfterPause'));
-    } else {
-      resumeBanner.innerHTML = '';
-    }
     if (!timeLimitInit && pub.settings && pub.settings.answerTimeLimit !== undefined) {
       $('answer-time-limit').value = pub.settings.answerTimeLimit;
       timeLimitInit = true;
@@ -646,7 +626,7 @@
           <button class="icon-btn" data-adj="${t.id}:10">+10</button>
         </div>
         <button class="icon-btn" data-del="${t.id}" title="Elimina squadra">✕</button>
-        ${stealRow}${fiftyRow}
+        ${stealRow}${fiftyRow}${scarsissimaRow}
       </div>`;
     }).join('');
     list.querySelectorAll('[data-adj]').forEach(b => b.addEventListener('click', () => {
@@ -742,52 +722,6 @@
   });
 
   // ---------- Wheel tab ----------
-  function renderWheelEditor() {
-    if (!wheelSegmentsLocal) return;
-    const list = $('wheel-segments-list');
-    list.innerHTML = wheelSegmentsLocal.map((s, i) => `
-      <div class="segment-row">
-        <input type="color" value="${s.color}" data-idx="${i}" data-field="color">
-        <input type="text" value="${escapeHtml(s.label)}" data-idx="${i}" data-field="label" placeholder="Etichetta">
-        <input type="number" value="${s.points}" data-idx="${i}" data-field="points" title="Punti">
-        <button class="icon-btn" data-remove="${i}">✕</button>
-      </div>`).join('');
-    list.querySelectorAll('input').forEach(inp => inp.addEventListener('input', () => {
-      const idx = Number(inp.dataset.idx);
-      const field = inp.dataset.field;
-      wheelSegmentsLocal[idx][field] = field === 'points' ? Number(inp.value) : inp.value;
-    }));
-    list.querySelectorAll('[data-remove]').forEach(b => b.addEventListener('click', () => {
-      wheelSegmentsLocal.splice(Number(b.dataset.remove), 1);
-      renderWheelEditor();
-    }));
-  }
-  $('add-segment-btn').addEventListener('click', () => {
-    wheelSegmentsLocal.push({ label: 'Nuovo spicchio', color: '#1565c0', points: 0 });
-    renderWheelEditor();
-  });
-  $('save-wheel-btn').addEventListener('click', () => {
-    socket.emit('admin:wheel:update', { segments: wheelSegmentsLocal });
-  });
-  $('spin-wheel-btn').addEventListener('click', () => {
-    lastWheelFxResult = null;
-    renderApplyWheelRow();
-    socket.emit('admin:wheel:spin');
-  });
-
-  function renderApplyWheelRow() {
-    const row = $('apply-wheel-row');
-    if (!lastWheelFxResult || !pub) { row.innerHTML = ''; return; }
-    const seg = lastWheelFxResult.segment;
-    row.innerHTML = `<span class="chip" style="background:${seg.color}; color:#111;">${escapeHtml(seg.label)} (${seg.points >= 0 ? '+' : ''}${seg.points} pt)</span>
-      <select id="wheel-apply-team">${pub.teams.map(t => `<option value="${t.id}">${escapeHtml(t.name)}</option>`).join('')}</select>
-      <button class="btn btn-gold" id="wheel-apply-btn">Applica punti</button>`;
-    const btn = $('wheel-apply-btn');
-    if (btn) btn.addEventListener('click', () => {
-      socket.emit('admin:wheel:applyPoints', { teamId: $('wheel-apply-team').value, points: seg.points });
-    });
-  }
-
   // ---------- Full backup / restore ----------
   $('backup-export-btn').addEventListener('click', async () => {
     try {
@@ -863,7 +797,47 @@
     renderRosterProgress();
     renderMidnight();
     renderCategoryPanel();
-    if (pub) renderApplyWheelRow();
+    renderCategoryBonusBar();
+  }
+
+  function renderCategoryBonusBar() {
+    const el = $('category-bonus-bar');
+    if (!el || !pub) return;
+    const teams = pub.teams || [];
+    const cat = pub.category;
+    const fiftyFiftyAvailableNow = !!(cat && cat.active && cat.phase === 'question' && cat.question && cat.question.type === 'multiple');
+    const rows = teams.map(t => {
+      const steal = t.stealBonus || 0;
+      const fifty = t.fiftyFiftyBonus || 0;
+      if (!steal && !fifty && !t.scarsissimaEligible) return '';
+      const others = teams.filter(o => o.id !== t.id);
+      const stealRow = steal > 0 ? `
+        <span class="chip" style="background:#5d4037;">🔓 Furto x${steal}</span>
+        <select data-bonus-steal-target="${t.id}" style="max-width:140px;">
+          ${others.map(o => `<option value="${o.id}">${escapeHtml(o.name)}</option>`).join('')}
+        </select>
+        <button class="btn" data-bonus-steal-use="${t.id}" style="padding:4px 10px;">Ruba!</button>` : '';
+      const fiftyRow = fifty > 0 ? `
+        <span class="chip" style="background:#5d4037;">🎯 50:50 x${fifty}</span>
+        <button class="btn" data-bonus-fifty-use="${t.id}" ${fiftyFiftyAvailableNow && !(cat.submissions[t.id]) && !(cat.fiftyFifty && cat.fiftyFifty[t.id]) ? '' : 'disabled title="Disponibile solo su una domanda a risposta multipla in corso, non ancora risposta"'}>Usa 50:50</button>` : '';
+      const scarsissimaRow = t.scarsissimaEligible ? `
+        <span class="chip" style="background:#7a1f1f;">🙈 Scarsissima</span>
+        <button class="btn" data-bonus-scarsissima-start="${t.id}" ${pub.scarsissima && pub.scarsissima.active ? 'disabled' : ''}>🎲 Avvia estrazione</button>` : '';
+      return `<div class="list-item" style="flex-wrap:wrap; gap:6px;"><span class="team-dot" style="background:${t.color}"></span><strong>${escapeHtml(t.name)}</strong>${stealRow}${fiftyRow}${scarsissimaRow}</div>`;
+    }).filter(Boolean).join('');
+    if (!rows) { el.innerHTML = ''; return; }
+    el.innerHTML = `<div class="card"><h4 style="margin:0 0 8px;">🎁 Bonus pronti all'uso</h4>${rows}</div>`;
+    el.querySelectorAll('[data-bonus-steal-use]').forEach(b => b.addEventListener('click', () => {
+      const teamId = b.dataset.bonusStealUse;
+      const sel = el.querySelector(`[data-bonus-steal-target="${teamId}"]`);
+      if (sel && sel.value) socket.emit('admin:bonus:steal', { teamId, targetTeamId: sel.value });
+    }));
+    el.querySelectorAll('[data-bonus-fifty-use]').forEach(b => b.addEventListener('click', () => {
+      socket.emit('admin:bonus:fiftyFifty', { teamId: b.dataset.bonusFiftyUse });
+    }));
+    el.querySelectorAll('[data-bonus-scarsissima-start]').forEach(b => b.addEventListener('click', () => {
+      socket.emit('admin:scarsissima:start', { teamId: b.dataset.bonusScarsissimaStart });
+    }));
   }
 
   // ---------- Category quiz mode ----------
@@ -884,17 +858,6 @@
     if (!pub || !adm) return;
     const cat = pub.category;
     if (!cat || !cat.active) {
-      if (cat && cat.pendingBuzzerCategory) {
-        const meta = CATEGORY_META[cat.pendingBuzzerCategory] || {};
-        panel.innerHTML = `
-          <div class="card" style="text-align:center; background:${meta.color || '#333'};">
-            <h3 style="margin:0; color:#1a1a1a;">🎤 Categoria in corso col buzzer classico: ${meta.emoji || ''} ${meta.label || ''}</h3>
-            <p style="color:#1a1a1a; opacity:0.8;">Vai sul tab "Controllo" e usa le domande di tipo ${cat.pendingBuzzerCategory === 'musica' ? '🎵 Canzone' : '🖼️ Immagine'} per questa categoria.</p>
-            <button id="category-resume-btn" class="btn btn-gold btn-lg">✅ Fine ${meta.label || ''}, torna alla ruota</button>
-          </div>`;
-        $('category-resume-btn').addEventListener('click', () => socket.emit('admin:category:resumeFromBuzzer'));
-        return;
-      }
       panel.innerHTML = '<p class="muted">Modalità categorie non attiva. Premi "Avvia Modalità Categorie" per iniziare.</p>';
       return;
     }
@@ -913,18 +876,6 @@
         e.currentTarget.textContent = '🎡 In corso...';
         socket.emit('admin:category:spin');
       });
-      return;
-    }
-
-    if (cat.phase === 'intro' && cat.isBuzzerCategory) {
-      const meta = CATEGORY_META[cat.categoryKey] || {};
-      panel.innerHTML = `
-        <div class="card" style="text-align:center; background:${meta.color || '#333'};">
-          <h2 style="margin:0; color:#1a1a1a;">${meta.emoji || ''} ${meta.label || cat.categoryKey}</h2>
-          <p style="color:#1a1a1a; opacity:0.8;">Questa categoria si gioca col buzzer classico, non con la ruota: quando sei pronto passa al tab "Controllo" e usa le domande di tipo ${cat.categoryKey === 'musica' ? '🎵 Canzone' : '🖼️ Immagine'}.</p>
-          <button id="category-handoff-btn" class="btn btn-gold btn-lg">🎤 Vai al buzzer classico</button>
-        </div>`;
-      $('category-handoff-btn').addEventListener('click', () => socket.emit('admin:category:handoffToBuzzer'));
       return;
     }
 
@@ -1067,10 +1018,8 @@
         </div>
         <div class="card" style="margin-top:12px;">
           <h3>🏆 Bonus finale (+3 punti)</h3>
-          <div class="row">
-            <select id="grid-bonus-team">${teamOptions}</select>
-            <button id="grid-bonus-btn" class="btn btn-gold">Assegna bonus +3</button>
-          </div>
+          <p class="muted">Va in automatico alla squadra col punteggio totale più alto in questo momento.</p>
+          <button id="grid-bonus-btn" class="btn btn-gold btn-block">Assegna bonus +3 alla squadra in testa</button>
           <button id="grid-finish-btn" class="btn btn-block" style="margin-top:12px;">✅ Fine griglia, torna alla categoria</button>
         </div>`;
       panel.querySelectorAll('[data-grid-cell]').forEach(el => {
@@ -1086,8 +1035,63 @@
           socket.emit('admin:category:gridClear', { r: Number(r), c: Number(c) });
         });
       });
-      $('grid-bonus-btn').addEventListener('click', () => socket.emit('admin:category:gridBonus', { teamId: $('grid-bonus-team').value }));
+      $('grid-bonus-btn').addEventListener('click', () => socket.emit('admin:category:gridBonus'));
       $('grid-finish-btn').addEventListener('click', () => socket.emit('admin:category:gridFinish'));
+      return;
+    }
+
+    if (cat.phase === 'buzzQuestion') {
+      const q = adm.categoryCurrentQuestion;
+      const meta = CATEGORY_META[cat.categoryKey] || {};
+      const excludedNames = (cat.buzzExcluded || []).map(id => { const t = teams.find(x => x.id === id); return t ? t.name : '?'; });
+      const current = (cat.buzzOrder || [])[0];
+      let mediaHtml = '';
+      if (q && q.type === 'song') {
+        mediaHtml = `
+          <div class="row" style="justify-content:center; gap:10px; margin:10px 0;">
+            <button id="buzz-song-play" class="btn btn-gold">▶️ Play</button>
+            <button id="buzz-song-pause" class="btn">⏸️ Pausa</button>
+            <button id="buzz-song-stop" class="btn">⏹️ Stop</button>
+          </div>`;
+      } else if (q && q.type === 'image' && q.imageAssetUrl) {
+        mediaHtml = `<img src="${q.imageAssetUrl}" style="max-width:100%; max-height:220px; border-radius:10px; margin:10px 0;" />`;
+      }
+      let buzzHtml;
+      if (current) {
+        buzzHtml = `
+          <div class="list-item" style="background:${current.color};">
+            <strong style="color:#1a1a1a;">🔔 ${escapeHtml(current.teamName)}</strong>
+            <button class="btn btn-gold" data-buzz-judge="${current.teamId}:1">✅ Corretto</button>
+            <button class="btn btn-red" data-buzz-judge="${current.teamId}:0">❌ Sbagliato</button>
+          </div>`;
+      } else if (cat.buzzDone) {
+        buzzHtml = `<p class="muted">Nessuno ha risposto in tempo.</p>`;
+      } else {
+        buzzHtml = `<p class="muted">${cat.buzzerOpen ? '🔴 Buzzer aperto, in attesa che qualcuno risponda...' : 'Buzzer chiuso. Premi Play per aprirlo.'}</p>`;
+      }
+      const doneHtml = cat.buzzDone ? `
+        <div class="card" style="margin-top:12px; background:#2d2d2d;">
+          <p><strong>Risposta:</strong> ${q ? escapeHtml(q.answer || '') : ''}</p>
+          <button id="buzz-next-btn" class="btn btn-gold btn-block">▶️ Prossima domanda</button>
+        </div>` : '';
+      panel.innerHTML = `
+        <div class="card" style="text-align:center; background:${meta.color || '#333'};">
+          <h3 style="color:#1a1a1a;">${meta.emoji || ''} ${q ? escapeHtml(q.text) : ''}</h3>
+          ${mediaHtml}
+        </div>
+        <div class="card" style="margin-top:12px;">
+          ${buzzHtml}
+          ${excludedNames.length ? `<p class="muted" style="margin-top:8px;">Hanno già sbagliato: ${excludedNames.map(escapeHtml).join(', ')}</p>` : ''}
+        </div>
+        ${doneHtml}`;
+      const playBtn = $('buzz-song-play'); if (playBtn) playBtn.addEventListener('click', () => socket.emit('admin:category:song:play'));
+      const pauseBtn = $('buzz-song-pause'); if (pauseBtn) pauseBtn.addEventListener('click', () => socket.emit('admin:category:song:pause'));
+      const stopBtn = $('buzz-song-stop'); if (stopBtn) stopBtn.addEventListener('click', () => socket.emit('admin:category:song:stop'));
+      panel.querySelectorAll('[data-buzz-judge]').forEach(b => b.addEventListener('click', () => {
+        const [teamId, correct] = b.dataset.buzzJudge.split(':');
+        socket.emit('admin:category:buzzJudge', { teamId, correct: correct === '1' });
+      }));
+      const nextBtn = $('buzz-next-btn'); if (nextBtn) nextBtn.addEventListener('click', () => socket.emit('admin:category:nextQuestion'));
       return;
     }
 

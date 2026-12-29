@@ -13,12 +13,19 @@
     categoryExhausted: document.getElementById('category-exhausted-view'),
     categoryAllDone: document.getElementById('category-all-done-view'),
     categoryHistory: document.getElementById('category-history-view'),
-    categoryGrid: document.getElementById('category-grid-view')
+    categoryGrid: document.getElementById('category-grid-view'),
+    categoryBuzz: document.getElementById('category-buzz-view')
   };
   const categoryHistoryText = document.getElementById('category-history-text');
   const categoryHistoryTimer = document.getElementById('category-history-timer');
   const categoryGridTitle = document.getElementById('category-grid-title');
   const categoryGridTable = document.getElementById('category-grid-table');
+  const categoryBuzzBadge = document.getElementById('category-buzz-badge');
+  const categoryBuzzText = document.getElementById('category-buzz-text');
+  const categoryBuzzImage = document.getElementById('category-buzz-image');
+  const categoryBuzzAudioBadge = document.getElementById('category-buzz-audio-badge');
+  const categoryBuzzStatus = document.getElementById('category-buzz-status');
+  const categoryBuzzReveal = document.getElementById('category-buzz-reveal');
   const categoryHistoryMapImg = document.getElementById('category-history-map-img');
   const categoryHistoryCircles = document.getElementById('category-history-circles');
   const questionTypeBadge = document.getElementById('question-type-badge');
@@ -34,6 +41,7 @@
   const buzzBannerText = document.getElementById('buzz-banner-text');
   const answerTimerTrack = document.getElementById('answer-timer-track');
   const answerTimerFill = document.getElementById('answer-timer-fill');
+  const answerTimerSeconds = document.getElementById('answer-timer-seconds');
   const excludedRow = document.getElementById('excluded-row');
   const answerBanner = document.getElementById('answer-banner');
   const answerText = document.getElementById('answer-text');
@@ -134,6 +142,7 @@
   function sfxCorrect() { [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.09, 0.3, 'triangle', 0.22)); }
   function sfxWrong() { tone(160, 0, 0.5, 'sawtooth', 0.22); tone(110, 0.1, 0.5, 'sawtooth', 0.18); }
   function sfxBuzz() { tone(880, 0, 0.12, 'square', 0.15); }
+  function sfxAnswered() { tone(520, 0, 0.12, 'sine', 0.2); }
   function sfxWheel() { [392, 494, 587, 784].forEach((f, i) => tone(f, i * 0.05, 0.4, 'triangle', 0.18)); }
   function sfxTimeout() { tone(220, 0, 0.4, 'square', 0.2); }
   function sfxMidnight() {
@@ -153,8 +162,8 @@
     else if (len > 140) el.classList.add('long-text');
   }
 
-  function fitOptionsToScreen(listEl, options) {
-    const totalLen = (options || []).reduce((sum, o) => sum + String(o).length, 0);
+  function fitOptionsToScreen(listEl, options, hasImage) {
+    const totalLen = (options || []).reduce((sum, o) => sum + String(o).length, 0) + (hasImage ? 160 : 0);
     listEl.classList.remove('compact-options', 'very-compact-options');
     if (totalLen > 320) listEl.classList.add('very-compact-options');
     else if (totalLen > 180) listEl.classList.add('compact-options');
@@ -247,6 +256,7 @@
     const frac = Math.max(0, Math.min(1, remain / answerTimerTotal));
     answerTimerFill.style.transform = `scaleX(${frac})`;
     answerTimerFill.classList.toggle('urgent', frac < 0.3);
+    answerTimerSeconds.textContent = `⏱️ ${Math.ceil(Math.max(0, remain) / 1000)}s`;
     if (remain > 0) answerTimerRAF = requestAnimationFrame(tickAnswerTimer);
     else answerTimerRAF = null; // the server's own fx:wrong (timeout:true) provides the sound cue
   }
@@ -268,6 +278,7 @@
     answerTimerTrack.style.display = 'none';
     answerTimerFill.style.transform = 'scaleX(1)';
     answerTimerFill.classList.remove('urgent');
+    answerTimerSeconds.textContent = '';
   }
 
   // ---------- Final podium (animated hype reveal) ----------
@@ -524,6 +535,12 @@
       setView('categoryGrid');
       return;
     }
+    if (cat.phase === 'buzzQuestion') {
+      stopCategoryTimers();
+      renderCategoryBuzz(cat);
+      setView('categoryBuzz');
+      return;
+    }
     if (cat.phase === 'exhausted') {
       stopCategoryTimers();
       const meta = CATEGORY_META[cat.categoryKey] || {};
@@ -600,6 +617,53 @@
     }).join('');
   }
 
+  function renderCategoryBuzz(cat) {
+    const q = cat.question;
+    const meta = CATEGORY_META[cat.categoryKey] || {};
+    categoryBuzzBadge.style.background = meta.color || '#333';
+    categoryBuzzBadge.style.color = '#1a1a1a';
+    categoryBuzzBadge.textContent = `${meta.emoji || ''} ${meta.label || ''}`;
+    categoryBuzzText.textContent = q ? q.text : '';
+
+    if (q && q.imageAssetUrl) {
+      categoryBuzzImage.src = q.imageAssetUrl;
+      categoryBuzzImage.style.display = '';
+    } else {
+      categoryBuzzImage.style.display = 'none';
+    }
+
+    if (q && q.type === 'song' && q.audioAssetUrl) {
+      categoryBuzzAudioBadge.style.display = '';
+      const src = q.audioAssetUrl || '';
+      if (src && !songAudio.src.endsWith(src)) songAudio.src = src;
+      if (cat.songToken !== lastCatSongToken) {
+        lastCatSongToken = cat.songToken;
+        songAudio.currentTime = 0;
+      }
+      if (cat.songPlaying) { songAudio.play().catch(() => {}); categoryBuzzAudioBadge.textContent = '🎵 In riproduzione...'; }
+      else { songAudio.pause(); categoryBuzzAudioBadge.textContent = '🎵 In pausa...'; }
+    } else {
+      categoryBuzzAudioBadge.style.display = 'none';
+      songAudio.pause();
+    }
+
+    const current = (cat.buzzOrder || [])[0];
+    if (current) {
+      categoryBuzzStatus.innerHTML = `<span class="chip" style="background:${current.color}; color:#1a1a1a;">🔔 ${escapeHtml(current.teamName)}</span>`;
+    } else if (!cat.buzzDone) {
+      categoryBuzzStatus.innerHTML = cat.buzzerOpen ? '<span class="chip">🔴 Buzzer aperto!</span>' : '';
+    } else {
+      categoryBuzzStatus.innerHTML = '';
+    }
+
+    if (cat.buzzDone && q) {
+      categoryBuzzReveal.style.display = '';
+      categoryBuzzReveal.textContent = `Risposta: ${q.answer || ''}`;
+    } else {
+      categoryBuzzReveal.style.display = 'none';
+    }
+  }
+
   const GRID_SHAPES = ['⬛', '🔺', '⚪', '⭐', '💠'];
 
   function renderCategoryGrid(cat) {
@@ -645,7 +709,7 @@
       const isCorrect = revealed && i === cat.correctIndex;
       return `<div class="category-option${isCorrect ? ' correct' : ''}">${escapeHtml(o)}</div>`;
     }).join('') : '';
-    if (q && q.options) fitOptionsToScreen(categoryOptionsList, q.options);
+    if (q && q.options) fitOptionsToScreen(categoryOptionsList, q.options, !!(q && q.imageAssetUrl));
     else categoryOptionsList.classList.remove('compact-options', 'very-compact-options');
     if (revealed && q && q.type === 'open' && cat.referenceAnswer) {
       categoryOptionsList.innerHTML = `<div class="category-option correct">✅ ${escapeHtml(cat.referenceAnswer)}</div>`;
@@ -710,7 +774,7 @@
         statusText = '— nessuna risposta';
       }
       return `<div class="category-team-timer" data-team="${t.id}" style="--team-color:${t.color}">
-        <div class="category-team-timer-head"><span>${escapeHtml(t.name)}</span><span>${statusText}</span></div>
+        <div class="category-team-timer-head"><span>${escapeHtml(t.name)}</span><span data-seconds="${t.id}" class="category-timer-seconds"></span><span>${statusText}</span></div>
         <div class="category-timer-track"><div class="category-timer-fill" data-fill="${t.id}"></div></div>
       </div>`;
     }).join('');
@@ -732,13 +796,15 @@
     const total = cat.timeLimitMs || 90000;
     (lastKnownState.teams || []).forEach(t => {
       const fill = categoryTeamTimers.querySelector(`[data-fill="${t.id}"]`);
+      const secondsEl = categoryTeamTimers.querySelector(`[data-seconds="${t.id}"]`);
       if (!fill) return;
-      if (cat.submissions[t.id]) { fill.style.transform = 'scaleX(0)'; return; }
+      if (cat.submissions[t.id]) { fill.style.transform = 'scaleX(0)'; if (secondsEl) secondsEl.textContent = ''; return; }
       const deadline = cat.teamDeadlines[t.id];
       const remain = deadline ? deadline - now : 0;
       const frac = Math.max(0, Math.min(1, remain / total));
       fill.style.transform = `scaleX(${frac})`;
       fill.classList.toggle('urgent', frac < 0.3);
+      if (secondsEl) secondsEl.textContent = `⏱️ ${Math.ceil(Math.max(0, remain) / 1000)}s`;
     });
     catTimerRAF = requestAnimationFrame(tickCategoryTimers);
   }
@@ -867,7 +933,11 @@
     confettiBurst(confettiCanvas, { colors: [d.color, '#f5c542', '#fff'] });
     showBonusBanner(`✅ +${d.points} ${pointsWord(d.points)} a ${d.teamName}!`, d.color);
   });
-  socket.on('fx:wrong', (d) => { d.timeout ? sfxTimeout() : sfxWrong(); });
+  socket.on('fx:wrong', (d) => { sfxAnswered(); });
+  socket.on('fx:scarsissimaEligible', (d) => {
+    sfxBuzz();
+    showBonusBanner(`🙈 ${d.teamName} è SQUADRA SCARSISSIMA! Il conduttore può avviare la ruota del destino.`, d.color);
+  });
   socket.on('fx:bonusUnlocked', (d) => {
     confettiBurst(confettiCanvas, { colors: [d.color, '#f5c542', '#fff'] });
     sfxCorrect();
@@ -896,7 +966,7 @@
     el.style.borderColor = color || '#f5c542';
     el.classList.add('show');
     clearTimeout(bonusBannerTimer);
-    bonusBannerTimer = setTimeout(() => el.classList.remove('show'), 2800);
+    bonusBannerTimer = setTimeout(() => el.classList.remove('show'), 2000);
   }
   socket.on('fx:category:answered', (d) => {
     const row = categoryTeamTimers.querySelector(`[data-team="${d.teamId}"]`);
@@ -905,8 +975,7 @@
       row.classList.add(cls);
       setTimeout(() => row.classList.remove(cls), 900);
     }
-    if (d.correct === null) tone(520, 0, 0.12, 'sine', 0.2);
-    else d.correct ? sfxCorrect() : sfxWrong();
+    sfxAnswered();
     if (d.correct && d.points > 0) {
       confettiBurst(confettiCanvas, { colors: [d.color, '#f5c542', '#fff'] });
       showBonusBanner(`✅ +${d.points} ${pointsWord(d.points)} a ${d.teamName}!`, d.color);

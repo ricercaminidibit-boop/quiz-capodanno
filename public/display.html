@@ -69,6 +69,7 @@
 
     <div id="buzz-banner" class="buzz-banner" style="display:none;">
       <span id="buzz-banner-text"></span>
+      <span id="answer-timer-seconds" class="category-timer-seconds"></span>
       <div id="answer-timer-track" class="answer-timer-track" style="display:none;">
         <div id="answer-timer-fill" class="answer-timer-fill"></div>
       </div>
@@ -110,7 +111,7 @@
     <div id="category-cat-badge" class="chip" style="margin:0 auto 14px; display:none;"></div>
     <h2 id="category-question-text" class="q-text"></h2>
     <div id="category-audio-badge" class="chip" style="display:none; margin:0 auto 14px;">🎵 Ascolta...</div>
-    <img id="category-question-image" style="display:none; max-width:min(70vw, 560px); max-height:40vh; margin:0 auto 14px; border-radius:12px;">
+    <img id="category-question-image" style="display:none; max-width:min(60vw, 420px); max-height:26vh; object-fit:contain; margin:0 auto 10px; border-radius:12px;">
     <div id="category-match-grid" class="category-match-grid" style="display:none;"></div>
     <div id="category-match-cities" class="category-match-cities" style="display:none;"></div>
     <div id="category-options-list" class="category-options-list"></div>
@@ -133,6 +134,16 @@
   <section id="category-grid-view" class="stage-view" style="display:none;">
     <h2 id="category-grid-title" class="category-history-text"></h2>
     <div id="category-grid-table" class="category-grid-table"></div>
+  </section>
+
+  <!-- CATEGORY BUZZ QUESTION (canzoni/quadri/circuito con buzzer, dentro la ruota) -->
+  <section id="category-buzz-view" class="stage-view" style="display:none;">
+    <div id="category-buzz-badge" class="chip" style="margin:0 auto 14px;"></div>
+    <h2 id="category-buzz-text" class="q-text"></h2>
+    <img id="category-buzz-image" style="display:none; max-width:min(65vw, 480px); max-height:34vh; object-fit:contain; margin:0 auto 10px; border-radius:12px;">
+    <div id="category-buzz-audio-badge" class="chip" style="display:none; margin:0 auto 14px;">🎵 Ascolta...</div>
+    <div id="category-buzz-status" class="category-buzz-status"></div>
+    <div id="category-buzz-reveal" class="category-buzz-reveal" style="display:none;"></div>
   </section>
 
   <!-- CATEGORY EXHAUSTED -->

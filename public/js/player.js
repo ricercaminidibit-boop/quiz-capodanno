@@ -46,6 +46,9 @@
   const catOpenInput = document.getElementById('cat-open-input');
   const catMatchWrap = document.getElementById('cat-match-wrap');
   const catMatchRows = document.getElementById('cat-match-rows');
+  const catBuzzWrap = document.getElementById('cat-buzz-wrap');
+  const catBuzzBtn = document.getElementById('cat-buzz-btn');
+  const catBuzzStatusText = document.getElementById('cat-buzz-status-text');
   const catConfirmBtn = document.getElementById('cat-confirm-btn');
   const catWaitingView = document.getElementById('cat-waiting-view');
   const catRevealCard = document.getElementById('cat-reveal-card');
@@ -439,6 +442,11 @@
     socket.emit('player:category:claim');
   });
 
+  catBuzzBtn.addEventListener('click', () => {
+    catBuzzBtn.disabled = true;
+    socket.emit('player:category:buzz');
+  });
+
   catConfirmBtn.addEventListener('click', () => {
     if (catConfirmBtn.disabled) return;
     const q = lastState && lastState.category ? lastState.category.question : null;
@@ -605,6 +613,54 @@
         catWaitingView.textContent = mySub
           ? `${rName} ha già risposto per voi. In attesa delle altre squadre...`
           : `⏳ ${rName} sta rispondendo per la vostra squadra...`;
+      }
+      return;
+    }
+
+    if (cat.phase === 'buzzQuestion') {
+      stopCatTimer();
+      catQuestionCard.style.display = '';
+      catQuestionBadge.style.background = meta.color || '#333';
+      catQuestionBadge.style.color = '#1a1a1a';
+      catQuestionBadge.textContent = `${meta.emoji || ''} ${meta.label || ''}`;
+      const q = cat.question;
+      catQuestionText.textContent = q ? q.text : '';
+      if (q && q.imageAssetUrl) {
+        catQuestionImage.src = q.imageAssetUrl;
+        catQuestionImage.style.display = '';
+      } else {
+        catQuestionImage.style.display = 'none';
+      }
+      catTimerFill.style.transform = 'scaleX(0)';
+      catRevealCard.style.display = 'none';
+      const iHaveBuzzed = (cat.buzzOrder || []).some(b => b.teamId === myTeamId);
+      const iAmExcluded = (cat.buzzExcluded || []).includes(myTeamId);
+      if (iAmResponder) {
+        catWaitingView.style.display = 'none';
+        catResponderView.style.display = '';
+        catOptionsList.style.display = 'none';
+        catOpenInputWrap.style.display = 'none';
+        catMatchWrap.style.display = 'none';
+        catConfirmBtn.style.display = 'none';
+        catBuzzWrap.style.display = '';
+        if (cat.buzzDone) {
+          catBuzzBtn.disabled = true;
+          catBuzzStatusText.textContent = q ? `Risposta: ${q.answer || ''}` : '';
+        } else if (iAmExcluded) {
+          catBuzzBtn.disabled = true;
+          catBuzzStatusText.textContent = '❌ Avete già risposto male a questa domanda.';
+        } else if (iHaveBuzzed) {
+          catBuzzBtn.disabled = true;
+          catBuzzStatusText.textContent = '🔔 Avete buzzato! Rispondete a voce...';
+        } else {
+          catBuzzBtn.disabled = !cat.buzzerOpen;
+          catBuzzStatusText.textContent = cat.buzzerOpen ? '' : 'In attesa...';
+        }
+      } else {
+        catResponderView.style.display = 'none';
+        catWaitingView.style.display = '';
+        const rName = responder ? responder.playerName : 'qualcuno';
+        catWaitingView.textContent = `🔔 ${rName} ha il buzzer per la vostra squadra...`;
       }
       return;
     }
