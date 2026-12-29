@@ -1082,6 +1082,7 @@
         <div class="card" style="margin-top:12px;">
           ${buzzHtml}
           ${excludedNames.length ? `<p class="muted" style="margin-top:8px;">Hanno già sbagliato: ${excludedNames.map(escapeHtml).join(', ')}</p>` : ''}
+          ${!cat.buzzDone ? `<button id="buzz-force-reveal-btn" class="btn" style="margin-top:10px;">🙅 Nessuno indovina, rivela e vai avanti</button>` : ''}
         </div>
         ${doneHtml}`;
       const playBtn = $('buzz-song-play'); if (playBtn) playBtn.addEventListener('click', () => socket.emit('admin:category:song:play'));
@@ -1092,6 +1093,12 @@
         socket.emit('admin:category:buzzJudge', { teamId, correct: correct === '1' });
       }));
       const nextBtn = $('buzz-next-btn'); if (nextBtn) nextBtn.addEventListener('click', () => socket.emit('admin:category:nextQuestion'));
+      const forceRevealBtn = $('buzz-force-reveal-btn');
+      if (forceRevealBtn) forceRevealBtn.addEventListener('click', () => {
+        if (confirm('Nessuna squadra ha indovinato: rivelare la risposta e passare avanti senza assegnare punti?')) {
+          socket.emit('admin:category:buzzForceReveal');
+        }
+      });
       return;
     }
 

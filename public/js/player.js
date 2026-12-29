@@ -39,6 +39,8 @@
   const catQuestionBadge = document.getElementById('cat-question-badge');
   const catQuestionText = document.getElementById('cat-question-text');
   const catQuestionImage = document.getElementById('cat-question-image');
+  const catCircuitWrap = document.getElementById('cat-circuit-wrap');
+  let catCircuitRenderedForQ = null;
   const catTimerFill = document.getElementById('cat-timer-fill');
   const catResponderView = document.getElementById('cat-responder-view');
   const catOptionsList = document.getElementById('cat-options-list');
@@ -404,29 +406,25 @@
     });
   }
 
+  // Un valore (lettera) per riga, scelto indipendentemente: niente più permutazione condivisa,
+  // ogni riga sceglie la propria lettera (duplicati permessi, più intuitivo da usare sul telefono).
   let catMatchOrder = [];
   function renderCatMatchRows(q, disabled) {
+    const letters = (q.images || []).map(img => img.letter);
     catMatchRows.innerHTML = (q.cities || []).map((city, i) => `
-      <div class="row" style="align-items:center; gap:10px; margin-top:8px; background:rgba(255,255,255,0.05); border-radius:10px; padding:10px 12px;" data-match-row="${i}">
-        <strong style="flex:1;">${escapeHtml(city)}</strong>
-        <button type="button" class="btn" style="padding:8px 14px;" data-match-up="${i}" ${disabled ? 'disabled' : ''}>⬆️</button>
-        <span style="min-width:28px; text-align:center; font-size:1.3rem; font-weight:800;" data-match-letter="${i}">${catMatchOrder[i]}</span>
-        <button type="button" class="btn" style="padding:8px 14px;" data-match-down="${i}" ${disabled ? 'disabled' : ''}>⬇️</button>
+      <div class="row" style="align-items:center; gap:10px; margin-top:8px; background:rgba(255,255,255,0.05); border-radius:10px; padding:10px 12px; flex-wrap:wrap;" data-match-row="${i}">
+        <strong style="flex:1 0 100%;">${escapeHtml(city)}</strong>
+        <div class="row" style="gap:6px; flex-wrap:wrap;">
+          ${letters.map(l => `
+            <button type="button" class="btn cat-match-letter-btn" style="padding:10px 16px; font-size:1.1rem; font-weight:800; ${catMatchOrder[i] === l ? 'background:var(--gold); color:#1a1a1a;' : ''}" data-match-row-i="${i}" data-match-row-letter="${l}" ${disabled ? 'disabled' : ''}>${l}</button>
+          `).join('')}
+        </div>
       </div>
     `).join('');
-    catMatchRows.querySelectorAll('[data-match-up]').forEach(btn => {
+    catMatchRows.querySelectorAll('[data-match-row-letter]').forEach(btn => {
       btn.addEventListener('click', () => {
-        const i = Number(btn.dataset.matchUp);
-        if (i <= 0) return;
-        [catMatchOrder[i - 1], catMatchOrder[i]] = [catMatchOrder[i], catMatchOrder[i - 1]];
-        renderCatMatchRows(q, disabled);
-      });
-    });
-    catMatchRows.querySelectorAll('[data-match-down]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const i = Number(btn.dataset.matchDown);
-        if (i >= catMatchOrder.length - 1) return;
-        [catMatchOrder[i + 1], catMatchOrder[i]] = [catMatchOrder[i], catMatchOrder[i + 1]];
+        const i = Number(btn.dataset.matchRowI);
+        catMatchOrder[i] = btn.dataset.matchRowLetter;
         renderCatMatchRows(q, disabled);
       });
     });
@@ -484,6 +482,18 @@
 
     const cat = state.category;
     hideAllCatCards();
+    // Reset di tutti gli elementi condizionali: ogni fase sotto reimposta solo ciò che le serve,
+    // ma senza questo reset una fase precedente (es. buzzQuestion) lascia tracce nella successiva
+    // (es. "BUZZ" al posto di "Conferma", o il testo della risposta precedente ancora visibile).
+    catResponderView.style.display = 'none';
+    catWaitingView.style.display = 'none';
+    catBuzzWrap.style.display = 'none';
+    catBuzzStatusText.textContent = '';
+    catConfirmBtn.style.display = '';
+    catOptionsList.style.display = '';
+    catOpenInputWrap.style.display = 'none';
+    catMatchWrap.style.display = 'none';
+    catCircuitWrap.style.display = 'none';
 
     if (cat.wheelSpinToken && cat.wheelSpinToken !== lastCatSpinToken) {
       lastCatSpinToken = cat.wheelSpinToken;
@@ -636,6 +646,16 @@
       }
       catTimerFill.style.transform = 'scaleX(0)';
       catRevealCard.style.display = 'none';
+      if (q && q.type === 'circuit') {
+        catCircuitWrap.style.display = '';
+        if (catCircuitRenderedForQ !== q.id) {
+          catCircuitRenderedForQ = q.id;
+          catCircuitWrap.innerHTML = circuitWidgetMarkup();
+          initCircuitWidget(catCircuitWrap);
+        }
+      } else {
+        catCircuitRenderedForQ = null;
+      }
       const iHaveBuzzed = (cat.buzzOrder || []).some(b => b.teamId === myTeamId);
       const iAmExcluded = (cat.buzzExcluded || []).includes(myTeamId);
       if (iAmResponder) {

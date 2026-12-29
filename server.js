@@ -925,6 +925,17 @@ io.on('connection', (socket) => {
     broadcastAll();
   });
 
+  // Il conduttore rinuncia: nessuna squadra ha indovinato (o non ha mai buzzato). Rivela la
+  // risposta e permette di avanzare, senza assegnare punti a nessuno.
+  onAdmin('admin:category:buzzForceReveal', () => {
+    if (catRound.phase !== 'buzzQuestion' || catRound.buzzDone) return;
+    catRound.buzzDone = true;
+    catRound.buzzerOpen = false;
+    catRound.songPlaying = false;
+    catRound.buzzOrder = [];
+    broadcastAll();
+  });
+
   onAdmin('admin:category:gridPlace', ({ r, c, teamId } = {}) => {
     if (catRound.phase !== 'grid') return;
     const key = `${r}-${c}`;

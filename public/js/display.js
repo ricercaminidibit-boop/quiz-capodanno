@@ -23,6 +23,8 @@
   const categoryBuzzBadge = document.getElementById('category-buzz-badge');
   const categoryBuzzText = document.getElementById('category-buzz-text');
   const categoryBuzzImage = document.getElementById('category-buzz-image');
+  const categoryBuzzCircuit = document.getElementById('category-buzz-circuit');
+  let catBuzzCircuitRenderedForQ = null;
   const categoryBuzzAudioBadge = document.getElementById('category-buzz-audio-badge');
   const categoryBuzzStatus = document.getElementById('category-buzz-status');
   const categoryBuzzReveal = document.getElementById('category-buzz-reveal');
@@ -353,6 +355,14 @@
     podiumRevealing = false;
   }
 
+  let exitAppBannerTimer = null;
+  let lastHiddenSignature = '';
+  function hideExitAppBanner() {
+    const el = document.getElementById('exit-app-banner');
+    if (el) el.classList.remove('show');
+    clearTimeout(exitAppBannerTimer);
+    lastHiddenSignature = '';
+  }
   function updateExitAppBanner(state) {
     let el = document.getElementById('exit-app-banner');
     if (!el) {
@@ -361,19 +371,38 @@
       document.body.appendChild(el);
     }
     const vis = (state.category && state.category.visibility) || {};
-    const hiddenEntry = Object.entries(vis).find(([, v]) => v && v.hidden);
-    if (hiddenEntry) {
-      const team = (state.teams || []).find(t => t.id === hiddenEntry[0]);
-      el.textContent = `⚠️ ${team ? team.name : 'Una squadra'} ha lasciato l'app!`;
-      el.classList.add('show');
-    } else {
+    const hiddenEntries = Object.entries(vis).filter(([, v]) => v && v.hidden);
+    if (!hiddenEntries.length) {
+      lastHiddenSignature = '';
       el.classList.remove('show');
+      clearTimeout(exitAppBannerTimer);
+      return;
+    }
+    // Mostra solo un flash temporaneo quando cambia l'insieme di squadre "uscite", non uno stato
+    // persistente: altrimenti, se una squadra non torna mai esplicitamente visibile (frequente su
+    // iPhone quando lo schermo si blocca), il banner resterebbe acceso per il resto della serata.
+    const signature = hiddenEntries.map(([id]) => id).sort().join(',');
+    if (signature !== lastHiddenSignature) {
+      lastHiddenSignature = signature;
+      const names = hiddenEntries.map(([id]) => {
+        const t = (state.teams || []).find(x => x.id === id);
+        return t ? t.name : 'Una squadra';
+      });
+      el.textContent = `⚠️ ${names.join(', ')} ${names.length > 1 ? 'hanno' : 'ha'} lasciato l'app!`;
+      el.classList.add('show');
+      clearTimeout(exitAppBannerTimer);
+      exitAppBannerTimer = setTimeout(() => el.classList.remove('show'), 6000);
     }
   }
 
   function render(state) {
     gameTitle.textContent = `🎉 ${state.settings.title || 'Quiz di Capodanno'} 🥂`;
-    updateExitAppBanner(state);
+    if ((state.countdown && state.countdown.active) || state.podium) {
+      hideExitAppBanner();
+      hideBonusBanner();
+    } else {
+      updateExitAppBanner(state);
+    }
 
     // Midnight countdown takes priority over everything else
     if (state.countdown && state.countdown.active) {
@@ -630,6 +659,18 @@
       categoryBuzzImage.style.display = '';
     } else {
       categoryBuzzImage.style.display = 'none';
+    }
+
+    if (q && q.type === 'circuit') {
+      categoryBuzzCircuit.style.display = '';
+      if (catBuzzCircuitRenderedForQ !== q.id) {
+        catBuzzCircuitRenderedForQ = q.id;
+        categoryBuzzCircuit.innerHTML = circuitWidgetMarkup();
+        initCircuitWidget(categoryBuzzCircuit);
+      }
+    } else {
+      categoryBuzzCircuit.style.display = 'none';
+      catBuzzCircuitRenderedForQ = null;
     }
 
     if (q && q.type === 'song' && q.audioAssetUrl) {
@@ -967,6 +1008,11 @@
     el.classList.add('show');
     clearTimeout(bonusBannerTimer);
     bonusBannerTimer = setTimeout(() => el.classList.remove('show'), 2000);
+  }
+  function hideBonusBanner() {
+    const el = document.getElementById('bonus-banner');
+    if (el) el.classList.remove('show');
+    clearTimeout(bonusBannerTimer);
   }
   socket.on('fx:category:answered', (d) => {
     const row = categoryTeamTimers.querySelector(`[data-team="${d.teamId}"]`);
