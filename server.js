@@ -187,7 +187,8 @@ const CATEGORIES = [
   { key: 'logica', label: 'Logica', color: '#c9aef0', emoji: '🧩' },
   { key: 'scienza', label: 'Scienza', color: '#a3c9f2', emoji: '🔬' },
   { key: 'opera', label: "Riconosci l'opera", color: '#9fe0c7', emoji: '🖼️' },
-  { key: 'storia', label: 'Storia e Geografia', color: '#d9c9a3', emoji: '🗺️' }
+  { key: 'storia', label: 'Storia', color: '#d9c9a3', emoji: '🗺️' },
+  { key: 'spettacolo', label: 'Spettacolo', color: '#f5e39e', emoji: '🎬' }
 ];
 // Categorie giocate col buzzer classico (canzoni/quadri), non con domande a risposta multipla/aperta della ruota
 const BUZZER_CATEGORIES = new Set(['musica', 'opera']);
