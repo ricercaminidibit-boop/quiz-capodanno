@@ -941,7 +941,7 @@
         </div>
         <div class="card" style="margin-top:12px;">
           ${rows || '<p class="muted">Nessuna squadra.</p>'}
-          <button id="history-award-btn" class="btn btn-gold btn-block" style="margin-top:16px;">💾 Conferma punti e torna alla ruota</button>
+          <button id="history-award-btn" class="btn btn-gold btn-block" style="margin-top:16px;">💾 Conferma punti e concludi categoria</button>
         </div>`;
       $('history-award-btn').addEventListener('click', () => {
         const points = {};
@@ -1020,7 +1020,7 @@
           <h3>🏆 Bonus finale (+3 punti)</h3>
           <p class="muted">Va in automatico alla squadra col punteggio totale più alto in questo momento.</p>
           <button id="grid-bonus-btn" class="btn btn-gold btn-block">Assegna bonus +3 alla squadra in testa</button>
-          <button id="grid-finish-btn" class="btn btn-block" style="margin-top:12px;">✅ Fine griglia, torna alla categoria</button>
+          <button id="grid-finish-btn" class="btn btn-block" style="margin-top:12px;">✅ Fine griglia, prossima domanda</button>
         </div>`;
       panel.querySelectorAll('[data-grid-cell]').forEach(el => {
         el.addEventListener('click', () => {

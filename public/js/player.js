@@ -514,7 +514,10 @@
       catClaimBadge.style.background = meta.color || '#333';
       catClaimBadge.style.color = '#1a1a1a';
       catClaimBadge.textContent = `${meta.emoji || ''} ${meta.label || ''}`;
-      if (responder) {
+      if (cat.isRevealCategory) {
+        catClaimStatus.textContent = 'Gioco di gruppo: urlate le risposte a voce, non serve scegliere chi risponde. Attendi che il conduttore inizi! 🗺️';
+        catClaimBtn.style.display = 'none';
+      } else if (responder) {
         catClaimStatus.textContent = iAmResponder
           ? 'Sei tu che risponderai per la squadra in questa categoria! 🎯'
           : `${responder.playerName} risponderà per la squadra in questa categoria.`;

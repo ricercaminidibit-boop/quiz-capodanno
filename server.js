@@ -795,9 +795,10 @@ io.on('connection', (socket) => {
     broadcastAll();
   });
 
-  onAdmin('admin:category:nextQuestion', () => {
-    if (catRound.phase === 'buzzQuestion' && !catRound.buzzDone) return;
-    if (!['claiming', 'reveal', 'intro', 'buzzQuestion'].includes(catRound.phase)) return;
+  // Avanza alla prossima domanda della coda, o segna la categoria come esaurita.
+  // Condivisa da ogni modo in cui una domanda può concludersi (MC/open/match, buzzer, griglia, storia),
+  // così l'uscita da una categoria è sempre la stessa, qualunque sia il tipo di domanda appena giocata.
+  function advanceCategoryQueue() {
     clearAllCatTimers();
     if (!catRound.queue.length) {
       const used = db.get('categoryGame.usedCategories').value() || [];
@@ -854,6 +855,12 @@ io.on('connection', (socket) => {
     });
     catRound.phase = 'question';
     broadcastAll();
+  }
+
+  onAdmin('admin:category:nextQuestion', () => {
+    if (catRound.phase === 'buzzQuestion' && !catRound.buzzDone) return;
+    if (!['claiming', 'reveal', 'intro', 'buzzQuestion'].includes(catRound.phase)) return;
+    advanceCategoryQueue();
   });
 
   onAdmin('admin:category:revealOptions', () => {
@@ -955,9 +962,8 @@ io.on('connection', (socket) => {
   onAdmin('admin:category:gridFinish', () => {
     if (catRound.phase !== 'grid') return;
     catRound.gridQuestionId = null;
-    catRound.currentQuestionId = null;
-    catRound.phase = 'claiming';
-    broadcastAll();
+    catRound.gridCells = {};
+    advanceCategoryQueue();
   });
 
   onAdmin('admin:category:historyStart', () => {
@@ -1019,16 +1025,8 @@ io.on('connection', (socket) => {
       db.get('teams').find({ id: teamId }).assign({ score: (team.score || 0) + num }).write();
       awarded.push({ teamId, teamName: team.name, color: team.color, points: num });
     });
-    const usedKey = catRound.categoryKey;
-    const used = db.get('categoryGame.usedCategories').value() || [];
-    if (usedKey && !used.includes(usedKey)) {
-      db.set('categoryGame.usedCategories', [...used, usedKey]).write();
-    }
-    catRound = freshCatRound();
-    catRound.active = true;
-    catRound.phase = 'wheelReady';
     if (awarded.length) io.to('game').emit('fx:history:pointsAwarded', { awarded });
-    broadcastAll();
+    advanceCategoryQueue();
   });
 
   onAdmin('admin:category:forceReveal', () => {
@@ -1063,6 +1061,7 @@ io.on('connection', (socket) => {
   socket.on('player:category:claim', () => {
     const info = connectedPlayers.get(socket.id);
     if (!info) return;
+    if (REVEAL_CATEGORIES.has(catRound.categoryKey)) return; // Storia è un gioco di gruppo: nessun "risponditore" da scegliere
     if (catRound.phase !== 'claiming' && catRound.phase !== 'intro') return;
     if (catRound.responders[info.teamId]) return;
     catRound.responders[info.teamId] = info.playerId;
