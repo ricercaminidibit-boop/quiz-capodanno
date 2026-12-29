@@ -673,6 +673,12 @@
     if (confirm('Azzerare i punteggi di tutte le squadre?')) socket.emit('admin:game:resetScores');
   });
 
+  $('full-reset-btn').addEventListener('click', () => {
+    if (confirm('Reset completo: punteggi, categorie già giocate, buzzer, podio e countdown. Squadre, roster e domande restano. Procedere?')) {
+      socket.emit('admin:game:fullReset');
+    }
+  });
+
   function renderPlayers() {
     if (!adm) return;
     const el = $('players-list');

@@ -1375,6 +1375,22 @@ io.on('connection', (socket) => {
     broadcastAll();
   });
 
+  onAdmin('admin:game:fullReset', () => {
+    db.get('teams').value().forEach(t => db.get('teams').find({ id: t.id }).assign({
+      score: 0, correctStreak: 0, wrongStreak: 0, stealBonus: 0, fiftyFiftyBonus: 0, scarsissimaEligible: false
+    }).write());
+    db.set('categoryGame.usedCategories', []).write();
+    db.set('categoryGame.pendingCategory', null).write();
+    db.set('categoryGame.pausedSession', null).write();
+    clearAllCatTimers();
+    catRound = freshCatRound();
+    round = freshRound();
+    scarsissima = { active: false, teamId: null, teamName: null, color: null, token: null, outcome: null, targetTeamId: null, targetTeamName: null };
+    podiumVisible = false;
+    countdown = { active: false, targetTime: null, token: null };
+    broadcastAll();
+  });
+
   onAdmin('admin:settings:update', ({ title, answerTimeLimit } = {}) => {
     if (title) db.set('settings.title', String(title).slice(0, 60)).write();
     if (answerTimeLimit !== undefined) {
