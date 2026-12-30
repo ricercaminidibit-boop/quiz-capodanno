@@ -1,0 +1,780 @@
+{
+  "teams": [
+    {
+      "id": "zyt0D2Fy",
+      "name": "Squadra 1",
+      "color": "#e53935",
+      "score": 0,
+      "createdAt": 1798653573011
+    },
+    {
+      "id": "F9bvaGf9",
+      "name": "Squadra 2",
+      "color": "#1e88e5",
+      "score": 0,
+      "createdAt": 1798653573012
+    },
+    {
+      "id": "hTF358yf",
+      "name": "Squadra 3",
+      "color": "#43a047",
+      "score": 0,
+      "createdAt": 1798653573013
+    }
+  ],
+  "roster": [
+    {
+      "id": "QEcnDDkZ",
+      "name": "Fede Nurra",
+      "teamId": "zyt0D2Fy",
+      "claimedPlayerId": null
+    },
+    {
+      "id": "qtoTpGX4",
+      "name": "Deme",
+      "teamId": "hTF358yf",
+      "claimedPlayerId": null
+    },
+    {
+      "id": "I5HQyXuI",
+      "name": "Ali",
+      "teamId": "zyt0D2Fy",
+      "claimedPlayerId": null
+    },
+    {
+      "id": "lZBK0YSV",
+      "name": "Ele",
+      "teamId": "F9bvaGf9",
+      "claimedPlayerId": null
+    },
+    {
+      "id": "jOKCn-Xb",
+      "name": "Faccia",
+      "teamId": "F9bvaGf9",
+      "claimedPlayerId": null
+    },
+    {
+      "id": "zgodddYE",
+      "name": "Silvi",
+      "teamId": "hTF358yf",
+      "claimedPlayerId": null
+    },
+    {
+      "id": "uJUh1SYu",
+      "name": "Vale",
+      "teamId": "hTF358yf",
+      "claimedPlayerId": null
+    },
+    {
+      "id": "Cce8GTKD",
+      "name": "Elisa",
+      "teamId": "zyt0D2Fy",
+      "claimedPlayerId": null
+    },
+    {
+      "id": "W9BWLGeE",
+      "name": "Pomi",
+      "teamId": "F9bvaGf9",
+      "claimedPlayerId": null
+    },
+    {
+      "id": "Jak4U0i_",
+      "name": "Cari",
+      "teamId": "zyt0D2Fy",
+      "claimedPlayerId": null
+    },
+    {
+      "id": "5_tbk9zR",
+      "name": "Ele Massidda",
+      "teamId": "hTF358yf",
+      "claimedPlayerId": null
+    },
+    {
+      "id": "7z8cN7qv",
+      "name": "Marghi",
+      "teamId": "F9bvaGf9",
+      "claimedPlayerId": null
+    },
+    {
+      "id": "B30l8Oyb",
+      "name": "Manu",
+      "teamId": "hTF358yf",
+      "claimedPlayerId": null
+    },
+    {
+      "id": "TVbSZ6DK",
+      "name": "Lillo",
+      "teamId": "zyt0D2Fy",
+      "claimedPlayerId": null
+    },
+    {
+      "id": "VxrVZbMl",
+      "name": "Leti",
+      "teamId": "F9bvaGf9",
+      "claimedPlayerId": null
+    }
+  ],
+  "questions": [
+    {
+      "id": "64N-AkuTaj",
+      "type": "multiple",
+      "text": "Parliamo di soldi. Nelle nuove banconote in euro, che entreranno in circolazione all'inizio degli anni 2030, sono raffigurati sei uccelli presenti in Europa: il picchio muraiolo, il martin pescatore, il gruccione, la cicogna bianca, l'avocetta e la sula bassana. Quali di questi, stanziali o di passaggio, sono presenti in Italia?",
+      "answer": "",
+      "points": 1,
+      "imageAssetUrl": null,
+      "audioAssetUrl": null,
+      "createdAt": 1798653574045,
+      "category": "cg",
+      "options": [
+        "Solo il picchio muraiolo, il martin pescatore e la cicogna bianca",
+        "Tutti tranne la sula bassana, che vive esclusivamente nell'Atlantico settentrionale",
+        "Tutti e sei (picchio muraiolo, martin pescatore, gruccione, cicogna bianca, avocetta e sula bassana)",
+        "Solo il gruccione, l'avocetta e il martin pescatore"
+      ],
+      "correctIndex": 2
+    },
+    {
+      "id": "ltawhmcOEK",
+      "type": "multiple",
+      "text": "Esistono tanti modi di dire in inglese che usiamo comunemente nel nostro parlare maccheronico. Avete idea di come si traduce \"In linea d'aria\"?",
+      "answer": "",
+      "points": 1,
+      "imageAssetUrl": null,
+      "audioAssetUrl": null,
+      "createdAt": 1798653574048,
+      "category": "cg",
+      "options": [
+        "In a straight line",
+        "As in the map",
+        "As the crow flies",
+        "Right straight in line"
+      ],
+      "correctIndex": 2
+    },
+    {
+      "id": "kUfyTsn8lf",
+      "type": "multiple",
+      "text": "In arabo Sahra significa deserto, di fatto dunque Deserto del Sahara è un'espressione ridondante. Si tratta di un toponimo tautologico. Quale tra i seguenti gode della stessa curiosa caratteristica?",
+      "answer": "",
+      "points": 1,
+      "imageAssetUrl": null,
+      "audioAssetUrl": null,
+      "createdAt": 1798653574049,
+      "category": "cg",
+      "options": [
+        "Lago Ciad",
+        "Monte Fuji",
+        "Monte Kilimanjaro",
+        "Fiume Danubio"
+      ],
+      "correctIndex": 0
+    },
+    {
+      "id": "ZGRgAsBvZW",
+      "type": "multiple",
+      "text": "Cosa hai fatto quest'anno? Esatto, il nulla cosmico. Ma tanto non vali nulla in confronto all'universo che ti circonda. Almeno però sei ben più grande di un Planck, la cosa più piccola che possa essere studiata dalla scienza. In termini di ordini di grandezza, a cosa è più vicina la dimensione di un essere umano?",
+      "answer": "",
+      "points": 1,
+      "imageAssetUrl": null,
+      "audioAssetUrl": null,
+      "createdAt": 1798653574050,
+      "category": "cg",
+      "options": [
+        "Alla lunghezza di Planck",
+        "Al diametro dell'universo osservabile, di circa 8 ordini di grandezza (10^8)",
+        "È esattamente a metà strada tra i due estremi",
+        "Al diametro dell'universo osservabile, di circa 20 ordini di grandezza (10^20)"
+      ],
+      "correctIndex": 1
+    },
+    {
+      "id": "K1zBQirz3G",
+      "type": "multiple",
+      "text": "Il panorama politico, in Italia come altrove, viene comunemente suddiviso negli schieramenti di destra e di sinistra. In proporzione, quanti sistemi di scrittura procedono da destra verso sinistra (come l'arabo) rispetto a quelli che vanno da sinistra verso destra (come il latino)?",
+      "answer": "",
+      "points": 1,
+      "imageAssetUrl": null,
+      "audioAssetUrl": null,
+      "createdAt": 1798653574051,
+      "category": "lingue",
+      "options": [
+        "9 a 1",
+        "8 a 3",
+        "6 a 4",
+        "5 a 5"
+      ],
+      "correctIndex": 0
+    },
+    {
+      "id": "9UgouPrPRs",
+      "type": "open",
+      "text": "In che lingua è scritta la seguente frase? Cześć, w jakim języku teraz mówię?",
+      "answer": "",
+      "points": 1,
+      "imageAssetUrl": null,
+      "audioAssetUrl": null,
+      "createdAt": 1798653574052,
+      "category": "lingue",
+      "referenceAnswer": "Polacco"
+    },
+    {
+      "id": "K4txpoVQLf",
+      "type": "open",
+      "text": "In che lingua è scritta la seguente frase? היי, באיזו שפה אני מדבר עכשיו?",
+      "answer": "",
+      "points": 1,
+      "imageAssetUrl": null,
+      "audioAssetUrl": null,
+      "createdAt": 1798653574053,
+      "category": "lingue",
+      "referenceAnswer": "Ebraico"
+    },
+    {
+      "id": "GosG-Sbqke",
+      "type": "open",
+      "text": "Ascolta bene questa soave canzone, di che lingua si tratta?",
+      "answer": "",
+      "points": 1,
+      "imageAssetUrl": null,
+      "audioAssetUrl": "/assets/songs/thai_clip.mp3",
+      "createdAt": 1798653574054,
+      "category": "lingue",
+      "referenceAnswer": "Tailandese (accetta anche: thailandese, thai, Thailand o abbreviazioni simili)"
+    },
+    {
+      "id": "3dmvZuQNEi",
+      "type": "multiple",
+      "text": "Qual è la probabilità di azzeccare la risposta corretta?",
+      "answer": "",
+      "points": 2,
+      "imageAssetUrl": null,
+      "audioAssetUrl": null,
+      "createdAt": 1798653574055,
+      "category": "logica",
+      "options": [
+        "25%",
+        "50%",
+        "25%",
+        "60%"
+      ],
+      "correctIndex": 1
+    },
+    {
+      "id": "SDATCxjk3v",
+      "type": "open",
+      "text": "7 bambini hanno in tutto 7 zaini, in ogni zaino ci sono 7 gatti, ogni gatto ha 7 gattini. Ogni gattino, ogni gatto, ogni bambino e ogni zaino ha 4 zampe/gambe (gli zaini fate finta abbiano 4 zampe pure loro). Quante zampe/gambe ci sono in totale?",
+      "answer": "",
+      "points": 2,
+      "imageAssetUrl": null,
+      "audioAssetUrl": null,
+      "createdAt": 1798653574056,
+      "category": "logica",
+      "referenceAnswer": "10990"
+    },
+    {
+      "id": "J2H2wgOP1m",
+      "type": "open",
+      "text": "Sei in una stanza completamente ricoperta di specchi su ogni parete, pavimento e soffitto. Quante volte ti vedi riflesso?",
+      "answer": "",
+      "points": 2,
+      "imageAssetUrl": null,
+      "audioAssetUrl": null,
+      "createdAt": 1798653574056,
+      "category": "logica",
+      "referenceAnswer": "Zero (non ci sono fonti di luce nella stanza, quindi è buio e non vedi nulla)"
+    },
+    {
+      "id": "IhiTOS-Twe",
+      "type": "open",
+      "text": "I am part of a bird that doesn't fly, I never pass my beak, however high. I stay with you in rain or shine, but in total darkness, I'm never in line.",
+      "answer": "",
+      "points": 2,
+      "imageAssetUrl": null,
+      "audioAssetUrl": null,
+      "createdAt": 1798653574058,
+      "category": "logica",
+      "referenceAnswer": "Shadow / Ombra"
+    },
+    {
+      "id": "5CJDRGHf1y",
+      "type": "open",
+      "text": "Hai 12 fiammiferi disposti in 4 quadrati identici. Sposta solo 3 fiammiferi per ottenerne esattamente 3.",
+      "answer": "",
+      "points": 2,
+      "imageAssetUrl": "/assets/opera/quadrato_mancante.png",
+      "audioAssetUrl": null,
+      "createdAt": 1798653574059,
+      "category": "logica",
+      "referenceAnswer": "Vedi soluzione (immagine)"
+    },
+    {
+      "id": "hExIIeLFym",
+      "type": "circuit",
+      "text": "Non è un esame di disegno tecnico ma una prova di logica Booleana. GLI INGEGNERI NON POSSONO RISPONDERE. Tutti gli altri devono capire come accendere la lampadina e qual è la logica dietro le 3 forme geometriche presenti sullo schermo.",
+      "answer": "Y = (A AND B) OR (NOT C): la lampadina si accende se A e B sono entrambi premuti (porta AND), oppure se C NON è premuto (porta NOT), e le due uscite si combinano con una porta OR.",
+      "points": 2,
+      "imageAssetUrl": null,
+      "audioAssetUrl": null,
+      "createdAt": 1798653574060,
+      "category": "logica"
+    },
+    {
+      "id": "7s9ZX044a5",
+      "type": "multiple",
+      "text": "Nel regno animale, moltiplicare lo stesso tipo di organo è una strategia evolutiva comune per potenziare le funzioni vitali o adattarsi ad ambienti estremi. Per esempio, i lombrichi possiedono cinque paia di pseudo-cuori per spingere il sangue lungo il corpo allungato. I ruminanti come le mucche hanno uno stomaco diviso in quattro camere per digerire la cellulosa e così via. Quale di queste affermazioni è vera?",
+      "answer": "",
+      "points": 1,
+      "imageAssetUrl": null,
+      "audioAssetUrl": null,
+      "createdAt": 1798653574061,
+      "category": "scienza",
+      "options": [
+        "I coccodrilli hanno tre aorte che permettono di deviare il flusso sanguigno quando restano sott'acqua",
+        "I polpi possiedono 3 cuori, 2 branchiali e 1 sistemico",
+        "Le marmotte hanno due cervelli, 1 encefalico e 1 branchiale",
+        "I ruminanti come le mucche hanno uno stomaco diviso in 6 camere per digerire la cellulosa"
+      ],
+      "correctIndex": 1
+    },
+    {
+      "id": "FZwhEgMOI7",
+      "type": "multiple",
+      "text": "Le ghiandole sudoripare sono piccole strutture tubulari della pelle che producono ed espellono il sudore verso l'esterno attraverso i pori cutanei. Si trovano nello strato profondo della cute (il derma) e il corpo umano ne conta circa 2-4 milioni. In quale parte del corpo la pelle è più ricca di ghiandole sudoripare?",
+      "answer": "",
+      "points": 1,
+      "imageAssetUrl": null,
+      "audioAssetUrl": null,
+      "createdAt": 1798653574062,
+      "category": "scienza",
+      "options": [
+        "La fronte",
+        "Le ascelle",
+        "I palmi delle mani e piedi",
+        "Il sedere"
+      ],
+      "correctIndex": 2
+    },
+    {
+      "id": "fVCLfLvJk_",
+      "type": "multiple",
+      "text": "Marte ospita il vulcano più grande dell'intero Sistema Solare, l'Olympus Mons (alto circa 27 km). Si sa che la Terra ne ospita diversi, quale altro pianeta del nostro sistema solare ne presenta di attivi?",
+      "answer": "",
+      "points": 1,
+      "imageAssetUrl": null,
+      "audioAssetUrl": null,
+      "createdAt": 1798653574063,
+      "category": "scienza",
+      "options": [
+        "Giove",
+        "Saturno",
+        "Venere",
+        "Urano"
+      ],
+      "correctIndex": 2
+    },
+    {
+      "id": "ObjWEIV4pE",
+      "type": "multiple",
+      "text": "Gli animali spesso si associano tra loro, per motivi difensivi, di attacco o semplicemente di comunità. Indicate tra queste risposte quale NON è corretta.",
+      "answer": "",
+      "points": 1,
+      "imageAssetUrl": null,
+      "audioAssetUrl": null,
+      "createdAt": 1798653574064,
+      "category": "scienza",
+      "options": [
+        "Lupi, cani, delfini: Branco",
+        "Lupi o cani da caccia: Muta",
+        "Cammelli o dromedari: Carovana",
+        "Vespe, formiche e termiti: Colonia"
+      ],
+      "correctIndex": 3
+    },
+    {
+      "id": "_It1yXIglu",
+      "type": "multiple",
+      "text": "Gli squali sono tra i predatori più antichi e affascinanti della Terra: nuotano nei nostri oceani da oltre 400 milioni di anni, attraversando ere geologiche ed estinzioni di massa praticamente immutati. Indicate tra queste affermazioni quale NON è corretta.",
+      "answer": "",
+      "points": 1,
+      "imageAssetUrl": null,
+      "audioAssetUrl": null,
+      "createdAt": 1798653574065,
+      "category": "scienza",
+      "options": [
+        "Gli squali sono più antichi degli alberi",
+        "Gli squali sono più antichi dei dinosauri",
+        "Gli squali sono più antichi degli anelli di Saturno",
+        "Gli squali sono più antichi dei funghi"
+      ],
+      "correctIndex": 3
+    },
+    {
+      "id": "ooDfeexjF4",
+      "type": "song",
+      "text": "🎵 Indovina la canzone!",
+      "answer": "Wasabi",
+      "points": 1,
+      "imageAssetUrl": null,
+      "audioAssetUrl": "/assets/songs/wasabi.mp3",
+      "createdAt": 1798653574066
+    },
+    {
+      "id": "YRK1PCv_pl",
+      "type": "song",
+      "text": "🎵 Indovina la canzone!",
+      "answer": "Certe notti",
+      "points": 1,
+      "imageAssetUrl": null,
+      "audioAssetUrl": "/assets/songs/certe_notti.mp3",
+      "createdAt": 1798653574067
+    },
+    {
+      "id": "7Xl2J7zf95",
+      "type": "song",
+      "text": "🎵 Indovina la canzone!",
+      "answer": "L'emozione non ha voce",
+      "points": 1,
+      "imageAssetUrl": null,
+      "audioAssetUrl": "/assets/songs/emozione_non_ha_voce.mp3",
+      "createdAt": 1798653574068
+    },
+    {
+      "id": "rugcD7r2YI",
+      "type": "song",
+      "text": "🎵 Indovina la canzone!",
+      "answer": "Figli delle stelle",
+      "points": 1,
+      "imageAssetUrl": null,
+      "audioAssetUrl": "/assets/songs/figli_delle_stelle.mp3",
+      "createdAt": 1798653574069
+    },
+    {
+      "id": "ce4kKsCdFW",
+      "type": "song",
+      "text": "🎵 Indovina la canzone!",
+      "answer": "Gasolina",
+      "points": 1,
+      "imageAssetUrl": null,
+      "audioAssetUrl": "/assets/songs/gasolina.mp3",
+      "createdAt": 1798653574070
+    },
+    {
+      "id": "lVj5XBRPFr",
+      "type": "image",
+      "text": "🖼️ Riconosci l'opera! Chi è l'autore?",
+      "answer": "Mark Rothko",
+      "points": 1,
+      "imageAssetUrl": "/assets/opera/quadro_1_rothko.png",
+      "audioAssetUrl": null,
+      "createdAt": 1798653574071
+    },
+    {
+      "id": "a8omQOZElQ",
+      "type": "image",
+      "text": "🖼️ Riconosci l'opera! Chi è l'autore?",
+      "answer": "Leonardo Da Vinci",
+      "points": 1,
+      "imageAssetUrl": "/assets/opera/quadro_2_davinci.webp",
+      "audioAssetUrl": null,
+      "createdAt": 1798653574073
+    },
+    {
+      "id": "qy3CeohPat",
+      "type": "image",
+      "text": "🖼️ Riconosci l'opera! Chi è l'autore?",
+      "answer": "Paul Gauguin",
+      "points": 1,
+      "imageAssetUrl": "/assets/opera/quadro_3_gauguin.jpg",
+      "audioAssetUrl": null,
+      "createdAt": 1798653574074
+    },
+    {
+      "id": "NEugheSJa5",
+      "type": "image",
+      "text": "🖼️ Riconosci l'opera! Chi è l'autore?",
+      "answer": "Umberto Boccioni",
+      "points": 1,
+      "imageAssetUrl": "/assets/opera/quadro_4_boccioni.webp",
+      "audioAssetUrl": null,
+      "createdAt": 1798653574075
+    },
+    {
+      "id": "dp--UQdJ9e",
+      "type": "image",
+      "text": "🖼️ Riconosci l'opera! Chi è l'autore?",
+      "answer": "Edgar Degas",
+      "points": 1,
+      "imageAssetUrl": "/assets/opera/quadro_5_degas.webp",
+      "audioAssetUrl": null,
+      "createdAt": 1798653574076
+    },
+    {
+      "id": "AWDqXMFzQi",
+      "type": "match",
+      "text": "Assegna la linea della metro corrispondente alle città italiane elencate.",
+      "answer": "",
+      "points": 1,
+      "imageAssetUrl": null,
+      "audioAssetUrl": null,
+      "createdAt": 1798653580069,
+      "category": "cg",
+      "images": [
+        {
+          "letter": "A",
+          "url": "/assets/metro/napoli.webp"
+        },
+        {
+          "letter": "B",
+          "url": "/assets/metro/roma.webp"
+        },
+        {
+          "letter": "C",
+          "url": "/assets/metro/torino.webp"
+        },
+        {
+          "letter": "D",
+          "url": "/assets/metro/milano.webp"
+        }
+      ],
+      "cities": [
+        "Torino",
+        "Roma",
+        "Milano",
+        "Napoli"
+      ],
+      "correctLetters": [
+        "C",
+        "B",
+        "D",
+        "A"
+      ]
+    },
+    {
+      "id": "3puzZIPtLX",
+      "type": "history",
+      "text": "Avete 180 secondi per nominare il maggior numero di personaggi storici studiati a scuola che si trovavano a Vienna nel 1913-1914.",
+      "answer": "",
+      "points": 10,
+      "imageAssetUrl": null,
+      "audioAssetUrl": null,
+      "createdAt": 1798653600714,
+      "category": "storia",
+      "mapImageUrl": "/assets/history/mappa.png",
+      "characters": [
+        {
+          "id": "freud",
+          "name": "Freud",
+          "imageUrl": "/assets/history/freud.jpg",
+          "x": 27.2,
+          "y": 34.2
+        },
+        {
+          "id": "hitler",
+          "name": "Hitler",
+          "imageUrl": "/assets/history/hitler.jpg",
+          "x": 77.9,
+          "y": 21
+        },
+        {
+          "id": "trotsky",
+          "name": "Trotsky",
+          "imageUrl": "/assets/history/trotsky.jpg",
+          "x": 18.8,
+          "y": 58
+        },
+        {
+          "id": "francesco_giuseppe",
+          "name": "Francesco Giuseppe",
+          "imageUrl": "/assets/history/francesco_giuseppe.jpg",
+          "x": 45.5,
+          "y": 56.7
+        },
+        {
+          "id": "stalin",
+          "name": "Stalin",
+          "imageUrl": "/assets/history/stalin.jpg",
+          "x": 24.7,
+          "y": 75.3
+        },
+        {
+          "id": "tito",
+          "name": "Tito",
+          "imageUrl": "/assets/history/tito.jpg",
+          "x": 49.1,
+          "y": 84
+        },
+        {
+          "id": "arciduca",
+          "name": "Arciduca Francesco Ferdinando",
+          "imageUrl": "/assets/history/arciduca.jpg",
+          "x": 73.8,
+          "y": 86.5
+        }
+      ]
+    },
+    {
+      "id": "V1EgizJNdF",
+      "type": "multiple",
+      "text": "Tutti amiamo Sex and the City. In che modo Jack Berger lascia Carrie?",
+      "answer": "",
+      "points": 1,
+      "imageAssetUrl": null,
+      "audioAssetUrl": null,
+      "createdAt": 1798653602128,
+      "category": "spettacolo",
+      "options": [
+        "Con un'email",
+        "Con un post-it",
+        "Con un messaggio in segreteria",
+        "Con un fax in ufficio"
+      ],
+      "correctIndex": 1
+    },
+    {
+      "id": "w1oPvgaze8",
+      "type": "multiple",
+      "text": "New Girl è una delle più famose serie americane degli anni 2020. Quale regalo di Schmidt scatena una crisi emotiva in Nick, che si rende conto di non ricambiare abbastanza l'affetto dell'amico?",
+      "answer": "",
+      "points": 1,
+      "imageAssetUrl": null,
+      "audioAssetUrl": null,
+      "createdAt": 1798653602130,
+      "category": "spettacolo",
+      "options": [
+        "Una cravatta",
+        "Un biscotto",
+        "Una birra artigianale",
+        "Una fotografia incorniciata"
+      ],
+      "correctIndex": 1
+    },
+    {
+      "id": "lgDgXNuyTH",
+      "type": "multiple",
+      "text": "Xoxo amici. In Gossip Girl, come si chiama il locale di burlesque che Chuck Bass compra nella prima stagione?",
+      "answer": "",
+      "points": 1,
+      "imageAssetUrl": null,
+      "audioAssetUrl": null,
+      "createdAt": 1798653602132,
+      "category": "spettacolo",
+      "options": [
+        "Empire",
+        "Butter",
+        "Victrola",
+        "Campbell Apartment"
+      ],
+      "correctIndex": 2
+    },
+    {
+      "id": "ZWipR0pLvL",
+      "type": "multiple",
+      "text": "Che anno ha fatto Robert Pattinson? L'attore inglese ha fatto parte in diversi film di successo quest'anno, ma in tutto quanti e quali di questi film sono usciti nel 2026?",
+      "answer": "",
+      "points": 1,
+      "imageAssetUrl": null,
+      "audioAssetUrl": null,
+      "createdAt": 1798653604846,
+      "category": "spettacolo",
+      "options": [
+        "4: Dune, the drama, Odissea, Primetime",
+        "3: Dune, Odissea e Primetime",
+        "4: Dune, the drama, Odissea e Good Time",
+        "4: Dune, the drama, good time e Tenet"
+      ],
+      "correctIndex": 0
+    },
+    {
+      "id": "OurI3w-R0U",
+      "type": "song",
+      "text": "Sarabanda: vince il più rapido! Indovina la famosa serie TV dalle prime note della sigla",
+      "answer": "How I Met Your Mother",
+      "points": 1,
+      "imageAssetUrl": null,
+      "audioAssetUrl": "/assets/songs/himym.mp3",
+      "createdAt": 1798653604848,
+      "category": "spettacolo"
+    },
+    {
+      "id": "zy2w-cqT97",
+      "type": "grid",
+      "text": "Griglia: rispondete a voce, poi il conduttore piazza il vostro segnalino!",
+      "answer": "",
+      "points": 1,
+      "imageAssetUrl": null,
+      "audioAssetUrl": null,
+      "createdAt": 1798653604849,
+      "category": "spettacolo",
+      "rows": [
+        "Margot Robbie",
+        "Brad Pitt",
+        "Christopher Waltz"
+      ],
+      "cols": [
+        "Bale",
+        "Di Caprio",
+        "Tarantino"
+      ]
+    }
+  ],
+  "wheel": {
+    "segments": [
+      {
+        "id": "w1",
+        "label": "+10 punti",
+        "color": "#2e7d32",
+        "points": 10
+      },
+      {
+        "id": "w2",
+        "label": "-10 punti",
+        "color": "#c62828",
+        "points": -10
+      },
+      {
+        "id": "w3",
+        "label": "+20 punti",
+        "color": "#1565c0",
+        "points": 20
+      },
+      {
+        "id": "w4",
+        "label": "Sorpresa!",
+        "color": "#6a1b9a",
+        "points": 0
+      },
+      {
+        "id": "w5",
+        "label": "+5 punti",
+        "color": "#00838f",
+        "points": 5
+      },
+      {
+        "id": "w6",
+        "label": "Jolly: doppio turno",
+        "color": "#ef6c00",
+        "points": 0
+      },
+      {
+        "id": "w7",
+        "label": "-5 punti",
+        "color": "#ad1457",
+        "points": -5
+      },
+      {
+        "id": "w8",
+        "label": "+15 punti",
+        "color": "#2e7d32",
+        "points": 15
+      }
+    ]
+  },
+  "settings": {
+    "title": "Quiz di Capodanno",
+    "answerTimeLimit": 10,
+    "rosterEnabled": true
+  },
+  "categoryGame": {
+    "usedCategories": []
+  }
+}
