@@ -400,6 +400,7 @@
     if ((state.countdown && state.countdown.active) || state.podium) {
       hideExitAppBanner();
       hideBonusBanner();
+      hideCelebration();
     } else {
       updateExitAppBanner(state);
     }
@@ -973,6 +974,7 @@
     sfxCorrect();
     confettiBurst(confettiCanvas, { colors: [d.color, '#f5c542', '#fff'] });
     showBonusBanner(`✅ +${d.points} ${pointsWord(d.points)} a ${d.teamName}!`, d.color);
+    showCelebration({ icon: '✅', title: `+${d.points} ${pointsWord(d.points)}`, sub: d.teamName, color: d.color });
   });
   socket.on('fx:wrong', (d) => { sfxAnswered(); });
   socket.on('fx:scarsissimaEligible', (d) => {
@@ -982,16 +984,20 @@
   socket.on('fx:bonusUnlocked', (d) => {
     confettiBurst(confettiCanvas, { colors: [d.color, '#f5c542', '#fff'] });
     sfxCorrect();
+    const bonusLabel = d.bonusType === 'steal' ? 'Ruba un punto!' : '50:50!';
     showBonusBanner(d.bonusType === 'steal'
       ? `🔓 ${d.teamName} ha sbloccato: Ruba un punto!`
       : `🎯 ${d.teamName} ha sbloccato: 50:50!`, d.color);
+    showCelebration({ icon: d.bonusType === 'steal' ? '🔓' : '🎯', title: 'BONUS SBLOCCATO!', sub: `${d.teamName}: ${bonusLabel}`, color: d.color });
   });
   socket.on('fx:bonusUsed', (d) => {
     sfxWheel();
     if (d.type === 'steal') {
       showBonusBanner(`🔓 ${d.teamName} ruba 1 punto a ${d.targetTeamName}!`, d.color);
+      showCelebration({ icon: '🔓', title: 'PUNTO RUBATO!', sub: `${d.teamName} ruba a ${d.targetTeamName}`, color: d.color });
     } else {
       showBonusBanner(`🎯 ${d.teamName} ha usato il 50:50!`, d.color);
+      showCelebration({ icon: '🎯', title: '50:50 USATO!', sub: d.teamName, color: d.color });
     }
   });
 
@@ -1014,6 +1020,31 @@
     if (el) el.classList.remove('show');
     clearTimeout(bonusBannerTimer);
   }
+
+  // Popup grande e centrale, più evidente del semplice banner: usato per punti guadagnati
+  // e per bonus/malus sbloccati o usati. Dura al massimo 3 secondi in totale (mostrato + dissolvenza).
+  let celebrationTimer = null;
+  function showCelebration({ icon, title, sub, color }) {
+    const el = document.getElementById('celebration-popup');
+    if (!el) return;
+    el.style.setProperty('--cel-color', color || '#f5c542');
+    el.querySelector('.celebration-icon').textContent = icon || '';
+    el.querySelector('.celebration-title').textContent = title || '';
+    el.querySelector('.celebration-sub').textContent = sub || '';
+    el.classList.remove('hide-out');
+    void el.offsetWidth; // forza il reflow: ogni nuova chiamata rifà il bounce da capo
+    el.classList.add('show');
+    clearTimeout(celebrationTimer);
+    celebrationTimer = setTimeout(() => {
+      el.classList.add('hide-out');
+      el.classList.remove('show');
+    }, 2500);
+  }
+  function hideCelebration() {
+    const el = document.getElementById('celebration-popup');
+    if (el) { el.classList.remove('show'); el.classList.add('hide-out'); }
+    clearTimeout(celebrationTimer);
+  }
   socket.on('fx:category:answered', (d) => {
     const row = categoryTeamTimers.querySelector(`[data-team="${d.teamId}"]`);
     if (row && d.correct !== null) {
@@ -1025,6 +1056,7 @@
     if (d.correct && d.points > 0) {
       confettiBurst(confettiCanvas, { colors: [d.color, '#f5c542', '#fff'] });
       showBonusBanner(`✅ +${d.points} ${pointsWord(d.points)} a ${d.teamName}!`, d.color);
+      showCelebration({ icon: '✅', title: `+${d.points} ${pointsWord(d.points)}`, sub: d.teamName, color: d.color });
     }
     if (d.halved) {
       categoryTeamTimers.classList.add('halved-flash');
@@ -1045,6 +1077,7 @@
       setTimeout(() => {
         confettiBurst(confettiCanvas, { colors: [a.color, '#f5c542', '#fff'] });
         showBonusBanner(`✅ +${a.points} ${pointsWord(a.points)} a ${a.teamName}!`, a.color);
+        showCelebration({ icon: '✅', title: `+${a.points} ${pointsWord(a.points)}`, sub: a.teamName, color: a.color });
       }, i * 2600);
     });
   });
