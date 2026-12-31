@@ -416,7 +416,7 @@
         <strong style="flex:1 0 100%;">${escapeHtml(city)}</strong>
         <div class="row" style="gap:6px; flex-wrap:wrap;">
           ${letters.map(l => `
-            <button type="button" class="btn cat-match-letter-btn" style="padding:10px 16px; font-size:1.1rem; font-weight:800; ${catMatchOrder[i] === l ? 'background:var(--gold); color:#1a1a1a;' : ''}" data-match-row-i="${i}" data-match-row-letter="${l}" ${disabled ? 'disabled' : ''}>${l}</button>
+            <button type="button" class="btn cat-match-letter-btn" style="padding:10px 16px; font-size:1.1rem; font-weight:800; ${catMatchOrder[i] === l ? 'background:var(--green); border-color:var(--green); color:#003014; box-shadow:0 0 0 3px var(--green);' : ''}" data-match-row-i="${i}" data-match-row-letter="${l}" ${disabled ? 'disabled' : ''}>${l}</button>
           `).join('')}
         </div>
       </div>
