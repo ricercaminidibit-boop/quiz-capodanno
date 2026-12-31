@@ -979,16 +979,15 @@
   socket.on('fx:wrong', (d) => { sfxAnswered(); });
   socket.on('fx:scarsissimaEligible', (d) => {
     sfxBuzz();
-    showBonusBanner(`🙈 ${d.teamName} è SQUADRA SCARSISSIMA! Il conduttore può avviare la ruota del destino.`, d.color);
+    showBonusBanner(`🙈 Squadra ${d.teamName} è squadra scarsissima!`, d.color);
+    showCelebration({ icon: '🙈', title: 'SQUADRA SCARSISSIMA!', sub: d.teamName, color: d.color });
   });
   socket.on('fx:bonusUnlocked', (d) => {
     confettiBurst(confettiCanvas, { colors: [d.color, '#f5c542', '#fff'] });
     sfxCorrect();
-    const bonusLabel = d.bonusType === 'steal' ? 'Ruba un punto!' : '50:50!';
-    showBonusBanner(d.bonusType === 'steal'
-      ? `🔓 ${d.teamName} ha sbloccato: Ruba un punto!`
-      : `🎯 ${d.teamName} ha sbloccato: 50:50!`, d.color);
-    showCelebration({ icon: d.bonusType === 'steal' ? '🔓' : '🎯', title: 'BONUS SBLOCCATO!', sub: `${d.teamName}: ${bonusLabel}`, color: d.color });
+    const bonusLabel = d.bonusType === 'steal' ? 'Puoi rubare 1 punto!' : 'Hai vinto un 50/50!';
+    showBonusBanner(`🎉 Complimenti ${d.teamName}! ${bonusLabel}`, d.color);
+    showCelebration({ icon: d.bonusType === 'steal' ? '🔓' : '🎯', title: `Complimenti ${d.teamName}!`, sub: bonusLabel, color: d.color });
   });
   socket.on('fx:bonusUsed', (d) => {
     sfxWheel();
@@ -1045,6 +1044,10 @@
     if (el) { el.classList.remove('show'); el.classList.add('hide-out'); }
     clearTimeout(celebrationTimer);
   }
+  // Nella risposta multipla/abbinamento il server ora rivela i risultati solo a manche
+  // conclusa (uno alla volta, con un piccolo ritardo tra una squadra e l'altra): qui riceviamo
+  // quindi questo evento solo in quel momento, mai mentre le altre squadre stanno ancora
+  // rispondendo. fx:category:halved invece arriva subito, appena qualcuno risponde.
   socket.on('fx:category:answered', (d) => {
     const row = categoryTeamTimers.querySelector(`[data-team="${d.teamId}"]`);
     if (row && d.correct !== null) {
@@ -1058,12 +1061,12 @@
       showBonusBanner(`✅ +${d.points} ${pointsWord(d.points)} a ${d.teamName}!`, d.color);
       showCelebration({ icon: '✅', title: `+${d.points} ${pointsWord(d.points)}`, sub: d.teamName, color: d.color });
     }
-    if (d.halved) {
-      categoryTeamTimers.classList.add('halved-flash');
-      tone(660, 0, 0.15, 'square', 0.18);
-      tone(440, 0.12, 0.15, 'square', 0.18);
-      setTimeout(() => categoryTeamTimers.classList.remove('halved-flash'), 700);
-    }
+  });
+  socket.on('fx:category:halved', () => {
+    categoryTeamTimers.classList.add('halved-flash');
+    tone(660, 0, 0.15, 'square', 0.18);
+    tone(440, 0.12, 0.15, 'square', 0.18);
+    setTimeout(() => categoryTeamTimers.classList.remove('halved-flash'), 700);
   });
 
   socket.on('fx:history:reveal', () => {

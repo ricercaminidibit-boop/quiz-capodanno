@@ -261,9 +261,42 @@ function checkCatAllSubmitted() {
 function finishCatQuestionIfComplete() {
   if (checkCatAllSubmitted()) {
     clearAllCatTimers();
+    const q = db.get('questions').find({ id: catRound.currentQuestionId }).value();
+    if (q && (q.type === 'multiple' || q.type === 'match')) resolveCatRoundReveal(q);
     catRound.phase = 'reveal';
     broadcastAll();
   }
+}
+
+// Alla rivelazione di fine manche (risposta multipla / abbinamento): assegna punteggio,
+// aggiorna gli streak di bonus/malus e annuncia il risultato di ogni squadra a schermo,
+// una dopo l'altra con un piccolo ritardo, invece che man mano che rispondevano durante
+// la domanda. Così nessuno scopre chi ha indovinato prima che la manche sia conclusa.
+function resolveCatRoundReveal(q) {
+  const teams = db.get('teams').value();
+  let delay = 0;
+  teams.forEach(t => {
+    const sub = catRound.submissions[t.id];
+    if (!sub || sub.resolved) return;
+    sub.resolved = true;
+    const pts = sub.correct ? (q.points || 10) : 0;
+    setTimeout(() => {
+      if (pts > 0) {
+        const fresh = findTeam(t.id);
+        if (fresh) db.get('teams').find({ id: t.id }).assign({ score: (fresh.score || 0) + pts }).write();
+      }
+      applyStreakUpdate(t.id, !!sub.correct);
+      const team2 = findTeam(t.id);
+      if (team2) {
+        io.to('game').emit('fx:category:answered', {
+          teamId: t.id, teamName: team2.name, color: team2.color,
+          correct: !!sub.correct, points: pts
+        });
+      }
+      broadcastAll();
+    }, delay);
+    delay += 350;
+  });
 }
 
 function scheduleCatTimeout(teamId) {
@@ -271,8 +304,17 @@ function scheduleCatTimeout(teamId) {
   const delay = Math.max(50, catRound.teamDeadlines[teamId] - Date.now());
   catRound.timers[teamId] = setTimeout(() => {
     if (catRound.submissions[teamId]) return;
-    catRound.submissions[teamId] = { optionIndex: null, answerText: '', correct: false, pointsAwarded: 0, timedOut: true, submittedAt: Date.now(), streakApplied: true };
-    applyStreakUpdate(teamId, false);
+    const q = db.get('questions').find({ id: catRound.currentQuestionId }).value();
+    if (q && q.type === 'open') {
+      // Le domande aperte sono giudicate a mano dal conduttore alla rivelazione: qui lo
+      // streak va già fissato su "sbagliato" per chi non ha risposto in tempo.
+      catRound.submissions[teamId] = { optionIndex: null, answerText: '', correct: false, pointsAwarded: 0, timedOut: true, submittedAt: Date.now(), streakApplied: true };
+      applyStreakUpdate(teamId, false);
+    } else {
+      // Risposta multipla / abbinamento: il tempo scaduto conta come sbagliato, ma punteggio,
+      // streak e annuncio a schermo restano in sospeso fino alla rivelazione di fine manche.
+      catRound.submissions[teamId] = { optionIndex: null, order: null, correct: false, timedOut: true, submittedAt: Date.now(), resolved: false };
+    }
     finishCatQuestionIfComplete();
     if (catRound.phase === 'question') broadcastAll();
   }, delay);
@@ -993,7 +1035,7 @@ io.on('connection', (socket) => {
 
   onAdmin('admin:category:historyTimerStart', () => {
     if (catRound.phase !== 'historyGame' || catRound.historyTimerRunning) return;
-    const durationMs = 180000;
+    const durationMs = 90000;
     catRound.historyTimerDeadline = Date.now() + durationMs;
     catRound.historyTimerRunning = true;
     if (catRound.historyTimerHandle) clearTimeout(catRound.historyTimerHandle);
@@ -1099,22 +1141,13 @@ io.on('connection', (socket) => {
       const order = Array.isArray(matchOrder) ? matchOrder.map(l => String(l || '')) : null;
       if (!order || order.length !== (q.cities || []).length) return;
       correct = order.length > 0 && order.every((letter, i) => letter === q.correctLetters[i]);
-      catRound.submissions[info.teamId] = { order, correct, timedOut: false, submittedAt: now };
-      if (correct) {
-        const team = findTeam(info.teamId);
-        if (team) db.get('teams').find({ id: info.teamId }).assign({ score: (team.score || 0) + (q.points || 10) }).write();
-      }
-      applyStreakUpdate(info.teamId, correct);
-      catPointsAwarded = correct ? (q.points || 10) : 0;
+      // Il punteggio, lo sblocco bonus e l'annuncio a schermo si applicano tutti insieme alla
+      // rivelazione finale (quando tutte le squadre hanno risposto), non qui: altrimenti chi
+      // risponde dopo saprebbe già chi ha indovinato prima che finisca la manche.
+      catRound.submissions[info.teamId] = { order, correct, timedOut: false, submittedAt: now, resolved: false };
     } else {
       correct = Number(optionIndex) === q.correctIndex;
-      catRound.submissions[info.teamId] = { optionIndex: Number(optionIndex), correct, timedOut: false, submittedAt: now };
-      if (correct) {
-        const team = findTeam(info.teamId);
-        if (team) db.get('teams').find({ id: info.teamId }).assign({ score: (team.score || 0) + (q.points || 10) }).write();
-      }
-      applyStreakUpdate(info.teamId, correct);
-      catPointsAwarded = correct ? (q.points || 10) : 0;
+      catRound.submissions[info.teamId] = { optionIndex: Number(optionIndex), correct, timedOut: false, submittedAt: now, resolved: false };
     }
     if (catRound.timers[info.teamId]) { clearTimeout(catRound.timers[info.teamId]); delete catRound.timers[info.teamId]; }
     let halved = false;
@@ -1128,13 +1161,7 @@ io.on('connection', (socket) => {
         halved = true;
       }
     });
-    const answeredTeam = findTeam(info.teamId);
-    io.to('game').emit('fx:category:answered', {
-      teamId: info.teamId,
-      teamName: answeredTeam ? answeredTeam.name : '',
-      color: answeredTeam ? answeredTeam.color : null,
-      correct, halved, points: catPointsAwarded
-    });
+    if (halved) io.to('game').emit('fx:category:halved', {});
     finishCatQuestionIfComplete();
     broadcastAll();
   });

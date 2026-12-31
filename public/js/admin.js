@@ -911,7 +911,7 @@
         </div>
         <div class="card" style="margin-top:12px; text-align:center;">
           <p style="font-size:1.4rem; font-weight:800;">${timerLabel}</p>
-          <button id="history-timer-start-btn" class="btn btn-gold" ${hg && hg.timerRunning ? 'disabled' : ''}>▶️ Avvia timer (180s)</button>
+          <button id="history-timer-start-btn" class="btn btn-gold" ${hg && hg.timerRunning ? 'disabled' : ''}>▶️ Avvia timer (90s)</button>
         </div>
         <div class="card" style="margin-top:12px;">
           <h3>Personaggi (tocca quando lo nominano)</h3>
