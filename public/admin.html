@@ -115,6 +115,7 @@
         <option value="open">✍️ Risposta libera scritta (modalità Categorie)</option>
         <option value="match">🗺️ Abbinamento immagini-elenco (modalità Categorie)</option>
         <option value="history">🏛️ Gioco mappa: rivela personaggi (modalità Categorie)</option>
+        <option value="grid">🎬 Griglia "Chi è chi?" (modalità Categorie)</option>
       </select>
       <label>Domanda / testo mostrato</label>
       <textarea id="q-text" rows="2" placeholder="Es. In che anno è caduto il muro di Berlino?"></textarea>
@@ -135,28 +136,21 @@
         <input type="file" id="q-audio-file" accept="audio/*">
         <div id="q-audio-preview" class="preview-row"></div>
       </div>
+      <div id="q-buzzcat-field" style="display:none;">
+        <label>Categoria della ruota</label>
+        <select id="q-buzzcat-category"></select>
+        <p class="muted" style="margin-top:4px;">Di solito resta in Sarabanda/Riconosci l'opera/Logica: cambiala solo per casi speciali (es. una sigla TV dentro Spettacolo).</p>
+      </div>
       <div id="q-open-field" style="display:none;">
         <label>Categoria</label>
-        <select id="q-open-category">
-          <option value="lingue">🗣️ Lingue</option>
-          <option value="cg">🧠 Cultura Generale</option>
-          <option value="musica">🎵 Musica</option>
-          <option value="logica">🧩 Logica</option>
-          <option value="scienza">🔬 Scienza</option>
-        </select>
+        <select id="q-open-category"></select>
         <label>Risposta di riferimento (mostrata a te e in rivelazione)</label>
         <input id="q-reference-answer" placeholder="Es. Zero">
         <p class="muted" style="margin-top:4px;">Le squadre scrivono la risposta sul telefono: dovrai giudicarla tu corretta/sbagliata dal pannello.</p>
       </div>
       <div id="q-multiple-field" style="display:none;">
         <label>Categoria</label>
-        <select id="q-category">
-          <option value="lingue">🗣️ Lingue</option>
-          <option value="cg">🧠 Cultura Generale</option>
-          <option value="musica">🎵 Musica</option>
-          <option value="logica">🧩 Logica</option>
-          <option value="scienza">🔬 Scienza</option>
-        </select>
+        <select id="q-category"></select>
         <label>Opzioni di risposta (seleziona il pallino di quella corretta)</label>
         <div id="q-options-list"></div>
         <button type="button" id="q-option-add-btn" class="btn" style="margin-top:8px;">+ Aggiungi opzione</button>
@@ -164,13 +158,7 @@
 
       <div id="q-match-field" style="display:none;">
         <label>Categoria</label>
-        <select id="q-match-category">
-          <option value="lingue">🗣️ Lingue</option>
-          <option value="cg">🧠 Cultura Generale</option>
-          <option value="musica">🎵 Musica</option>
-          <option value="logica">🧩 Logica</option>
-          <option value="scienza">🔬 Scienza</option>
-        </select>
+        <select id="q-match-category"></select>
         <p class="muted">Carica 4 immagini (es. mappe), ognuna avrà una lettera A-D sullo schermo grande. Scrivi le 4 città/voci da abbinare e seleziona per ognuna la lettera corretta.</p>
         <div id="q-match-images-list"></div>
       </div>
@@ -179,9 +167,19 @@
         <label>Immagine di sfondo (es. mappa)</label>
         <input type="file" id="q-history-map-file" accept="image/*">
         <div id="q-history-map-preview" class="preview-row"></div>
-        <p class="muted" style="margin-top:10px;">Timer condiviso di 180 secondi avviato da te. Aggiungi i personaggi da far comparire sulla mappa quando li riveli: carica la foto, scrivi il nome, e la posizione del cerchio in percentuale (0 = sinistra/alto, 100 = destra/basso).</p>
+        <p class="muted" style="margin-top:10px;">Timer condiviso di 90 secondi avviato da te. Aggiungi i personaggi da far comparire sulla mappa quando li riveli: carica la foto, scrivi il nome, e la posizione del cerchio in percentuale (0 = sinistra/alto, 100 = destra/basso).</p>
         <div id="q-history-characters-list"></div>
         <button type="button" id="q-history-add-char-btn" class="btn" style="margin-top:8px;">+ Aggiungi personaggio</button>
+      </div>
+
+      <div id="q-grid-field" style="display:none;">
+        <label>Categoria</label>
+        <select id="q-grid-category"></select>
+        <p class="muted">Tabellone senza risposte salvate: le domande le fai a voce, e quando una squadra indovina tocchi una casella vuota sul pannello per piazzare il suo segnalino (+1 punto). Scrivi le etichette di riga e di colonna, una per riga nei due campi.</p>
+        <label>Etichette di riga</label>
+        <textarea id="q-grid-rows" rows="4" placeholder="Una per riga, es.&#10;Margot Robbie&#10;Brad Pitt&#10;Christopher Waltz" style="width:100%; font-family:inherit;"></textarea>
+        <label>Etichette di colonna</label>
+        <textarea id="q-grid-cols" rows="4" placeholder="Una per riga, es.&#10;Christian Bale&#10;Leonardo Di Caprio&#10;Quentin Tarantino" style="width:100%; font-family:inherit;"></textarea>
       </div>
 
       <div class="row" style="margin-top:16px;">

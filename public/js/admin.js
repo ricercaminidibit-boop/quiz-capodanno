@@ -2,7 +2,7 @@
   const $ = (id) => document.getElementById(id);
   const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-  const TYPE_EMOJI = { classic: '❓', song: '🎵', image: '🖼️', circuit: '🔌', multiple: '🧩', open: '✍️', match: '🗺️', history: '🏛️' };
+  const TYPE_EMOJI = { classic: '❓', song: '🎵', image: '🖼️', circuit: '🔌', multiple: '🧩', open: '✍️', match: '🗺️', history: '🏛️', grid: '🎬' };
   const CATEGORY_META = {
     lingue: { label: 'Lingue', color: '#f4a6a6', emoji: '🗣️' },
     cg: { label: 'Cultura Generale', color: '#ffcf9e', emoji: '🧠' },
@@ -13,6 +13,23 @@
     storia: { label: 'Storia', color: '#d9c9a3', emoji: '🗺️' },
     spettacolo: { label: 'Spettacolo', color: '#f5e39e', emoji: '🎬' }
   };
+  // Categoria "storia" è riservata al tipo 'history' (gioco mappa): non va offerta come scelta
+  // libera per le altre domande.
+  const PICKABLE_CATEGORY_KEYS = Object.keys(CATEGORY_META).filter(k => k !== 'storia');
+  // Categoria di ricaduta quando una domanda a buzzer (canzone/immagine/circuito) non ha una
+  // categoria esplicita: deve restare in sync col server (FALLBACK_CATEGORY_BY_TYPE).
+  const FALLBACK_CATEGORY_BY_TYPE = { song: 'musica', image: 'opera', circuit: 'logica' };
+
+  function categoryOptionsHtml() {
+    return PICKABLE_CATEGORY_KEYS.map(k => `<option value="${k}">${CATEGORY_META[k].emoji} ${escapeHtml(CATEGORY_META[k].label)}</option>`).join('');
+  }
+  function populateCategorySelects() {
+    ['q-category', 'q-open-category', 'q-match-category', 'q-grid-category', 'q-buzzcat-category'].forEach(id => {
+      const el = $(id);
+      if (el) el.innerHTML = categoryOptionsHtml();
+    });
+  }
+  populateCategorySelects();
 
   // ---------- Tabs ----------
   document.querySelectorAll('.tab-btn').forEach(btn => {
@@ -261,11 +278,14 @@
     const t = $('q-type').value;
     $('q-image-field').style.display = (t === 'image' || t === 'open') ? '' : 'none';
     $('q-audio-field').style.display = (t === 'song' || t === 'open') ? '' : 'none';
+    $('q-buzzcat-field').style.display = (t === 'song' || t === 'image' || t === 'circuit') ? '' : 'none';
     $('q-multiple-field').style.display = t === 'multiple' ? '' : 'none';
     $('q-open-field').style.display = t === 'open' ? '' : 'none';
     $('q-match-field').style.display = t === 'match' ? '' : 'none';
     $('q-history-field').style.display = t === 'history' ? '' : 'none';
-    $('q-answer-field').style.display = (t === 'multiple' || t === 'open' || t === 'match' || t === 'history') ? 'none' : '';
+    $('q-grid-field').style.display = t === 'grid' ? '' : 'none';
+    $('q-answer-field').style.display = (t === 'multiple' || t === 'open' || t === 'match' || t === 'history' || t === 'grid') ? 'none' : '';
+    if (FALLBACK_CATEGORY_BY_TYPE[t]) $('q-buzzcat-category').value = FALLBACK_CATEGORY_BY_TYPE[t];
   });
 
   $('q-image-file').addEventListener('change', async (e) => {
@@ -319,6 +339,9 @@
     historyLocal = { mapUrl: null, mapName: '', characters: [] };
     $('q-history-map-file').value = '';
     renderHistoryEditor();
+    $('q-grid-category').value = 'spettacolo';
+    $('q-grid-rows').value = '';
+    $('q-grid-cols').value = '';
     $('add-question-btn').textContent = 'Aggiungi alla banca domande';
     $('cancel-edit-btn').style.display = 'none';
   }
@@ -360,6 +383,14 @@
       };
       renderHistoryEditor();
     }
+    if (q.type === 'grid') {
+      $('q-grid-category').value = q.category || 'spettacolo';
+      $('q-grid-rows').value = (q.rows || []).join('\n');
+      $('q-grid-cols').value = (q.cols || []).join('\n');
+    }
+    if (q.type === 'song' || q.type === 'image' || q.type === 'circuit') {
+      $('q-buzzcat-category').value = q.category || FALLBACK_CATEGORY_BY_TYPE[q.type];
+    }
     $('add-question-btn').textContent = '💾 Salva modifiche';
     $('cancel-edit-btn').style.display = '';
     goTab('questions');
@@ -390,12 +421,24 @@
       if (!historyLocal.characters.length) return alert('Aggiungi almeno un personaggio.');
       if (historyLocal.characters.some(c => !c.url || !c.charName.trim())) return alert('Ogni personaggio deve avere foto e nome.');
     }
+    const gridRows = $('q-grid-rows').value.split('\n').map(s => s.trim()).filter(Boolean);
+    const gridCols = $('q-grid-cols').value.split('\n').map(s => s.trim()).filter(Boolean);
+    if (type === 'grid') {
+      if (gridRows.length < 2) return alert('Scrivi almeno 2 etichette di riga.');
+      if (gridCols.length < 2) return alert('Scrivi almeno 2 etichette di colonna.');
+    }
 
     const payload = {
       type, text, answer, points,
       imageAssetUrl: (type === 'image' || type === 'open') ? uploadedImageUrl : null,
       audioAssetUrl: (type === 'song' || type === 'open') ? uploadedAudioUrl : null,
-      category: type === 'multiple' ? $('q-category').value : (type === 'open' ? $('q-open-category').value : (type === 'match' ? $('q-match-category').value : (type === 'history' ? 'storia' : undefined))),
+      category: type === 'multiple' ? $('q-category').value
+        : type === 'open' ? $('q-open-category').value
+        : type === 'match' ? $('q-match-category').value
+        : type === 'history' ? 'storia'
+        : type === 'grid' ? $('q-grid-category').value
+        : (type === 'song' || type === 'image' || type === 'circuit') ? $('q-buzzcat-category').value
+        : undefined,
       options: type === 'multiple' ? optionsLocal.map(o => o.trim()).filter(Boolean) : undefined,
       correctIndex: type === 'multiple' ? correctIndexLocal : undefined,
       referenceAnswer: type === 'open' ? $('q-reference-answer').value.trim() : undefined,
@@ -403,7 +446,9 @@
       cities: type === 'match' ? matchLocal.map(m => m.city.trim()) : undefined,
       correctLetters: type === 'match' ? matchLocal.map(m => m.correctLetter) : undefined,
       mapImageUrl: type === 'history' ? historyLocal.mapUrl : undefined,
-      characters: type === 'history' ? historyLocal.characters.map((c, i) => ({ id: `c${i}`, name: c.charName.trim(), imageUrl: c.url, x: c.x, y: c.y })) : undefined
+      characters: type === 'history' ? historyLocal.characters.map((c, i) => ({ id: `c${i}`, name: c.charName.trim(), imageUrl: c.url, x: c.x, y: c.y })) : undefined,
+      rows: type === 'grid' ? gridRows : undefined,
+      cols: type === 'grid' ? gridCols : undefined
     };
 
     if (editingQuestionId) {
@@ -454,7 +499,8 @@
       list.innerHTML = '<p class="muted">Nessuna domanda ancora. Aggiungine una qui sopra.</p>';
     } else {
       list.innerHTML = adm.questions.map(q => {
-        const cat = (q.type === 'multiple' || q.type === 'open' || q.type === 'match' || q.type === 'history') ? CATEGORY_META[q.category] : null;
+        const cat = (q.type === 'multiple' || q.type === 'open' || q.type === 'match' || q.type === 'history' || q.type === 'grid' || q.type === 'song' || q.type === 'image' || q.type === 'circuit')
+          ? CATEGORY_META[q.category || FALLBACK_CATEGORY_BY_TYPE[q.type]] : null;
         const subtitle = q.type === 'multiple'
           ? `${cat ? cat.emoji + ' ' + cat.label : ''} · Corretta: ${escapeHtml((q.options || [])[q.correctIndex] || '?')} · ${q.points} pt`
           : q.type === 'open'
@@ -463,7 +509,9 @@
           ? `${cat ? cat.emoji + ' ' + cat.label : ''} · Abbinamento: ${(q.cities || []).length} voci`
           : q.type === 'history'
           ? `${cat ? cat.emoji + ' ' + cat.label : ''} · Gioco mappa: ${(q.characters || []).length} personaggi`
-          : `Risposta: ${escapeHtml(q.answer)} · ${q.points} pt`;
+          : q.type === 'grid'
+          ? `${cat ? cat.emoji + ' ' + cat.label : ''} · Griglia ${(q.rows || []).length}×${(q.cols || []).length}`
+          : `${cat ? cat.emoji + ' ' + cat.label + ' · ' : ''}Risposta: ${escapeHtml(q.answer)} · ${q.points} pt`;
         return `
         <div class="list-item">
           <span>${TYPE_EMOJI[q.type] || '❓'}</span>
@@ -471,7 +519,7 @@
             <div>${escapeHtml(q.text)}</div>
             <div class="muted" style="font-size:0.85rem;">${subtitle}</div>
           </div>
-          ${(q.type === 'multiple' || q.type === 'open' || q.type === 'match' || q.type === 'history') ? '' : `<button class="btn" data-select="${q.id}">Carica ▶️</button>`}
+          ${(q.type === 'multiple' || q.type === 'open' || q.type === 'match' || q.type === 'history' || q.type === 'grid') ? '' : `<button class="btn" data-select="${q.id}">Carica ▶️</button>`}
           <button class="icon-btn" data-edit="${q.id}" title="Modifica">✎</button>
           <button class="icon-btn" data-delete="${q.id}" title="Elimina">✕</button>
         </div>`;
