@@ -135,6 +135,13 @@ module.exports = function registerTeamSockets(io, socket, gs) {
     broadcastAll();
   });
 
+  // Riattiva l'elenco già salvato senza doverlo riscrivere: utile per passare avanti e
+  // indietro tra "ingresso libero" ed "elenco pronto" più volte nella stessa serata.
+  onAdmin('admin:roster:enable', () => {
+    db.set('settings.rosterEnabled', true).write();
+    broadcastAll();
+  });
+
   // Tra le squadre con il minor numero di persone già estratte (in modalità casuale), ne
   // sceglie una a caso: così il risultato resta imprevedibile ma le squadre restano bilanciate.
   function pickBalancedTeam() {

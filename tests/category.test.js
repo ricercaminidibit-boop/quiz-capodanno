@@ -227,3 +227,51 @@ test('categoria: domanda di abbinamento (match), rivelazione differita come le m
 
   admin.socket.close(); p1.socket.close(); p2.socket.close();
 });
+
+test('categoria: "tutti i dispositivi" permette a chiunque di rispondere senza scegliere un risponditore', async (t) => {
+  const server = await startTestServer({ seedMode: 'empty' });
+  t.after(() => server.stop());
+  const admin = await connectAdmin(server.url, server.adminPassword);
+  await emitAndSettle(admin, 'admin:team:create', { name: 'Rossi' });
+  await emitAndSettle(admin, 'admin:team:create', { name: 'Blu' });
+  const [rossi, blu] = admin.pub.teams;
+  // Due dispositivi per squadra, nessuno dei due si "auto-assegna" come risponditore.
+  const p1a = await connectPlayer(server.url);
+  const p1b = await connectPlayer(server.url);
+  const p2 = await connectPlayer(server.url);
+  await new Promise((resolve) => { p1a.socket.once('player:session', resolve); p1a.socket.emit('player:join', { name: 'Rossi A', teamId: rossi.id }); });
+  await new Promise((resolve) => { p1b.socket.once('player:session', resolve); p1b.socket.emit('player:join', { name: 'Rossi B', teamId: rossi.id }); });
+  await new Promise((resolve) => { p2.socket.once('player:session', resolve); p2.socket.emit('player:join', { name: 'Blu A', teamId: blu.id }); });
+  await wait(100);
+
+  await addToAllCategories(admin, { type: 'multiple', text: 'Quanto fa 2+2?', options: ['3', '4', '5', '6'], correctIndex: 1, points: 10 });
+
+  await emitAndSettle(admin, 'admin:category:start');
+  await spinUntilCategoryReady(admin); // può fare stop/start internamente: l'interruttore va attivato dopo
+
+  await emitAndSettle(admin, 'admin:category:setOpenToAll', { openToAll: true });
+  assert.equal(admin.pub.category.openToAll, true);
+  assert.equal(Object.keys(admin.pub.category.responders).length, 0, 'nessun risponditore scelto, con openToAll attivo');
+
+  // Niente claim: si passa direttamente alla domanda, proprio come farebbe il conduttore.
+  await advanceToQuestion(admin, ['questionTextOnly']);
+  await emitAndSettle(admin, 'admin:category:revealOptions');
+  assert.equal(admin.pub.category.phase, 'question');
+
+  // Un secondo dispositivo della stessa squadra (mai "risponditore") risponde per primo: deve funzionare.
+  p1b.socket.emit('player:category:answer', { optionIndex: 1 }); // corretto
+  await wait(120);
+  // Un altro dispositivo della stessa squadra che prova a rispondere DOPO non deve contare una seconda volta.
+  p1a.socket.emit('player:category:answer', { optionIndex: 0 });
+  await wait(120);
+  p2.socket.emit('player:category:answer', { optionIndex: 1 }); // corretto
+  await wait(900);
+
+  assert.equal(admin.pub.teams.find((x) => x.id === rossi.id).score, 10, 'Rossi ha ricevuto i punti dal secondo dispositivo');
+  assert.equal(admin.pub.teams.find((x) => x.id === blu.id).score, 10);
+
+  await emitAndSettle(admin, 'admin:category:setOpenToAll', { openToAll: false });
+  assert.equal(admin.pub.category.openToAll, false);
+
+  admin.socket.close(); p1a.socket.close(); p1b.socket.close(); p2.socket.close();
+});

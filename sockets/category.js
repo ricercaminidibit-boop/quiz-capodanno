@@ -65,7 +65,7 @@ module.exports = function registerCategorySockets(io, socket, gs) {
     const info = state.connectedPlayers.get(socket.id);
     if (!info) return;
     if (state.catRound.phase !== 'buzzQuestion' || !state.catRound.buzzerOpen) return;
-    if (state.catRound.responders[info.teamId] !== info.playerId) return;
+    if (!state.catRound.openToAll && state.catRound.responders[info.teamId] !== info.playerId) return;
     if (state.catRound.buzzExcluded.includes(info.teamId)) return;
     if (state.catRound.buzzOrder.some(b => b.teamId === info.teamId)) return;
     const team = findTeam(info.teamId);
@@ -270,6 +270,7 @@ module.exports = function registerCategorySockets(io, socket, gs) {
     const info = state.connectedPlayers.get(socket.id);
     if (!info) return;
     if (gs.REVEAL_CATEGORIES.has(state.catRound.categoryKey)) return; // Storia è un gioco di gruppo: nessun "risponditore" da scegliere
+    if (state.catRound.openToAll) return; // nessun risponditore da scegliere: risponde chiunque
     if (state.catRound.phase !== 'claiming' && state.catRound.phase !== 'intro') return;
     if (state.catRound.responders[info.teamId]) return;
     state.catRound.responders[info.teamId] = info.playerId;
@@ -281,7 +282,7 @@ module.exports = function registerCategorySockets(io, socket, gs) {
     const info = state.connectedPlayers.get(socket.id);
     if (!info) return;
     if (state.catRound.phase !== 'question') return;
-    if (state.catRound.responders[info.teamId] !== info.playerId) return;
+    if (!state.catRound.openToAll && state.catRound.responders[info.teamId] !== info.playerId) return;
     if (state.catRound.submissions[info.teamId]) return;
     const q = db.get('questions').find({ id: state.catRound.currentQuestionId }).value();
     if (!q) return;
@@ -322,8 +323,16 @@ module.exports = function registerCategorySockets(io, socket, gs) {
   socket.on('player:category:visibility', ({ hidden } = {}) => {
     const info = state.connectedPlayers.get(socket.id);
     if (!info) return;
-    if (state.catRound.responders[info.teamId] !== info.playerId) return;
+    if (!state.catRound.openToAll && state.catRound.responders[info.teamId] !== info.playerId) return;
     state.catRound.visibility[info.teamId] = { hidden: !!hidden, since: Date.now() };
+    broadcastAll();
+  });
+
+  // Decide se, in questa (e nelle prossime) manche, rispondere è riservato al dispositivo
+  // scelto a inizio manche (comportamento di sempre) oppure aperto a tutti i dispositivi
+  // della squadra: conta comunque solo il primo invio/buzz di ciascuna squadra.
+  onAdmin('admin:category:setOpenToAll', ({ openToAll } = {}) => {
+    state.catRound.openToAll = !!openToAll;
     broadcastAll();
   });
 

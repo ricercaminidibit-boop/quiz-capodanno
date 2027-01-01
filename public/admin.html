@@ -236,17 +236,24 @@
       <div id="players-list" class="muted"></div>
     </div>
     <div class="card" style="margin-top:16px;">
-      <h3>🎲 Estrazione a sorpresa (elenco nomi)</h3>
-      <p class="muted">Chi entra nel sito sceglie il proprio nome da un elenco unico mischiato — senza sapere a quale squadra appartiene finché non lo scopre con un'animazione a sorpresa sullo schermo grande.</p>
-      <div class="row" id="roster-mode-switch" style="margin-bottom:10px;">
-        <label class="row" style="gap:6px; cursor:pointer;"><input type="radio" name="roster-mode" id="roster-mode-fixed" value="fixed"> 🎯 Pilotata (scegli tu la squadra di ognuno)</label>
-        <label class="row" style="gap:6px; cursor:pointer;"><input type="radio" name="roster-mode" id="roster-mode-random" value="random"> 🎲 Davvero casuale (estrazione vera, squadre bilanciate)</label>
+      <h3>🚪 Modalità di ingresso</h3>
+      <p class="muted">Decide come i partecipanti entrano nel gioco. Puoi cambiarla in qualsiasi momento della serata, anche più volte: l'elenco nomi resta salvato e si riattiva senza doverlo riscrivere.</p>
+      <div class="row" id="entry-mode-switch" style="margin-bottom:10px;">
+        <label class="row" style="gap:6px; cursor:pointer;"><input type="radio" name="entry-mode" id="entry-mode-free" value="free"> 🔓 Libera (ognuno scrive il proprio nome e sceglie/crea una squadra)</label>
+        <label class="row" style="gap:6px; cursor:pointer;"><input type="radio" name="entry-mode" id="entry-mode-roster" value="roster"> 📋 Elenco pronto (si sceglie il nome da una lista già pronta)</label>
       </div>
-      <p id="roster-mode-hint" class="muted"></p>
-      <div id="roster-teams-editor"></div>
-      <div class="row" style="margin-top:12px;">
-        <button id="roster-save-btn" class="btn btn-gold">💾 Salva elenco</button>
-        <button id="roster-clear-btn" class="btn btn-red">🗑️ Disattiva (iscrizione libera)</button>
+      <p id="entry-mode-hint" class="muted" style="margin-bottom:14px;"></p>
+      <div id="roster-editor-block">
+        <h4 style="margin:0 0 6px;">🎲 Come assegnare le squadre ai nomi dell'elenco</h4>
+        <div class="row" id="roster-mode-switch" style="margin-bottom:10px;">
+          <label class="row" style="gap:6px; cursor:pointer;"><input type="radio" name="roster-mode" id="roster-mode-fixed" value="fixed"> 🎯 Pilotata (scegli tu la squadra di ognuno)</label>
+          <label class="row" style="gap:6px; cursor:pointer;"><input type="radio" name="roster-mode" id="roster-mode-random" value="random"> 🎲 Davvero casuale (estrazione vera, squadre bilanciate)</label>
+        </div>
+        <p id="roster-mode-hint" class="muted"></p>
+        <div id="roster-teams-editor"></div>
+        <div class="row" style="margin-top:12px;">
+          <button id="roster-save-btn" class="btn btn-gold">💾 Salva elenco</button>
+        </div>
       </div>
       <p id="roster-progress" class="muted" style="margin-top:10px;"></p>
     </div>
@@ -266,12 +273,18 @@
   <div class="tab-panel" id="tab-categories">
     <div class="card">
       <h3>🧩 Modalità Categorie</h3>
-      <p class="muted">Ruota che estrae una categoria a sorpresa (in realtà sempre casuale davvero): le squadre rispondono simultaneamente a domande a risposta multipla dal telefono di un solo partecipante per squadra, scelto da loro prima di ogni categoria.</p>
+      <p class="muted">Ruota che estrae una categoria a sorpresa (in realtà sempre casuale davvero): le squadre rispondono simultaneamente a domande a risposta multipla, dal telefono di uno o più partecipanti a seconda di come imposti qui sotto "Chi può rispondere".</p>
       <div class="row">
         <button id="category-start-btn" class="btn btn-gold">▶️ Avvia Modalità Categorie</button>
         <button id="category-stop-btn" class="btn btn-red">⏹️ Esci dalla modalità</button>
         <button id="category-reset-used-btn" class="btn">♻️ Reset categorie usate</button>
       </div>
+      <h4 style="margin:14px 0 6px;">📲 Chi può rispondere</h4>
+      <div class="row" id="cat-openall-switch">
+        <label class="row" style="gap:6px; cursor:pointer;"><input type="radio" name="cat-openall" id="cat-openall-claimed" value="claimed"> 🎯 Solo il dispositivo scelto a inizio manche</label>
+        <label class="row" style="gap:6px; cursor:pointer;"><input type="radio" name="cat-openall" id="cat-openall-all" value="all"> 🔓 Tutti i dispositivi della squadra</label>
+      </div>
+      <p class="muted" style="margin-top:4px;">Vale per ogni domanda, in questa e nelle prossime manche, finché non lo cambi di nuovo.</p>
     </div>
     <div id="category-bonus-bar" style="margin-top:12px;"></div>
     <div id="category-panel" style="margin-top:16px;"></div>

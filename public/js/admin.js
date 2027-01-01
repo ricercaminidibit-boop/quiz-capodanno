@@ -50,7 +50,7 @@
   function goTab(name) {
     document.querySelector(`.tab-btn[data-tab="${name}"]`).click();
   }
-  document.querySelector('.tab-btn[data-tab="teams"]').addEventListener('click', renderRosterEditor);
+  document.querySelector('.tab-btn[data-tab="teams"]').addEventListener('click', () => { renderEntryMode(); renderRosterEditor(); });
 
   $('undo-btn').addEventListener('click', () => {
     if (confirm('Annullare l\'ultima azione e tornare alla situazione di un attimo fa?')) socket.emit('admin:undo');
@@ -763,6 +763,34 @@
     });
   }
 
+  // ---------- Modalità di ingresso (libera / elenco pronto) ----------
+  // Ricorda la scelta anche prima che arrivi la conferma dal server, così il controllo non
+  // "salta indietro" per un istante subito dopo il click.
+  let entryModeSelected = null;
+
+  function currentEntryMode() {
+    if (entryModeSelected) return entryModeSelected;
+    return (pub && pub.settings && pub.settings.rosterEnabled) ? 'roster' : 'free';
+  }
+
+  function renderEntryMode() {
+    if (!pub) return;
+    const mode = currentEntryMode();
+    $('entry-mode-free').checked = mode === 'free';
+    $('entry-mode-roster').checked = mode === 'roster';
+    $('entry-mode-hint').textContent = mode === 'roster'
+      ? 'I partecipanti scelgono il proprio nome da una lista già pronta, senza scriverlo (preparala qui sotto se non l\'hai ancora fatto).'
+      : 'I partecipanti entrano scrivendo il proprio nome, e scelgono una squadra già creata o ne creano una nuova al volo.';
+  }
+
+  document.querySelectorAll('input[name="entry-mode"]').forEach(radio => {
+    radio.addEventListener('change', () => {
+      entryModeSelected = radio.value;
+      renderEntryMode();
+      socket.emit(radio.value === 'roster' ? 'admin:roster:enable' : 'admin:roster:clear');
+    });
+  });
+
   // ---------- Roster (estrazione a sorpresa) ----------
   // Ricorda la modalità selezionata nel form anche prima di salvare (es. appena aperta la
   // pagina, o passando da pilotata a casuale senza ancora premere "Salva elenco").
@@ -839,12 +867,6 @@
     socket.emit('admin:roster:set', { mode: 'fixed', entries });
   });
 
-  $('roster-clear-btn').addEventListener('click', () => {
-    if (confirm('Disattivare l\'elenco e tornare all\'iscrizione libera? I partecipanti già iscritti restano come sono.')) {
-      socket.emit('admin:roster:clear');
-    }
-  });
-
   // ---------- Wheel tab ----------
   // ---------- Full backup / restore ----------
   $('backup-export-btn').addEventListener('click', async () => {
@@ -918,6 +940,7 @@
     renderControl();
     renderTeams();
     renderPlayers();
+    renderEntryMode();
     renderRosterProgress();
     renderMidnight();
     renderCategoryPanel();
@@ -1027,6 +1050,18 @@
     if (confirm('Rimettere in gioco tutte le categorie già giocate (nuova partita)?')) socket.emit('admin:category:resetUsed');
   });
 
+  document.querySelectorAll('input[name="cat-openall"]').forEach(radio => {
+    radio.addEventListener('change', () => {
+      socket.emit('admin:category:setOpenToAll', { openToAll: radio.value === 'all' });
+    });
+  });
+
+  function renderCatOpenToAll() {
+    const openToAll = !!(pub.category && pub.category.openToAll);
+    $('cat-openall-claimed').checked = !openToAll;
+    $('cat-openall-all').checked = openToAll;
+  }
+
   function fmtSecs(ms) {
     return Math.max(0, Math.ceil(ms / 1000)) + 's';
   }
@@ -1034,6 +1069,7 @@
   function renderCategoryPanel() {
     const panel = $('category-panel');
     if (!pub || !adm) return;
+    renderCatOpenToAll();
     const cat = pub.category;
     if (!cat || !cat.active) {
       panel.innerHTML = '<p class="muted">Modalità categorie non attiva. Premi "Avvia Modalità Categorie" per iniziare.</p>';

@@ -533,6 +533,9 @@
     const meta = CATEGORY_META[cat.categoryKey] || {};
     const responder = cat.responders[myTeamId];
     const iAmResponder = responder && responder.playerId === myPlayerId;
+    // Con "tutti i dispositivi" ognuno può rispondere di persona: nessun risponditore da
+    // scegliere, quindi per ogni domanda/buzzer "posso rispondere io" equivale sempre a vero.
+    const canAnswer = cat.openToAll || iAmResponder;
 
     if (cat.phase === 'intro' || cat.phase === 'claiming') {
       catClaimCard.style.display = '';
@@ -541,6 +544,9 @@
       catClaimBadge.textContent = `${meta.emoji || ''} ${meta.label || ''}`;
       if (cat.isRevealCategory) {
         catClaimStatus.textContent = 'Gioco di gruppo: urlate le risposte a voce, non serve scegliere chi risponde. Attendi che il conduttore inizi! 🗺️';
+        catClaimBtn.style.display = 'none';
+      } else if (cat.openToAll) {
+        catClaimStatus.textContent = 'In questa categoria può rispondere chiunque della squadra dal proprio telefono! Attendi che il conduttore inizi 🔓';
         catClaimBtn.style.display = 'none';
       } else if (responder) {
         catClaimStatus.textContent = iAmResponder
@@ -601,7 +607,7 @@
 
       if (!catTimerRAF) catTimerRAF = requestAnimationFrame(tickCatTimer);
 
-      if (iAmResponder) {
+      if (canAnswer) {
         catWaitingView.style.display = 'none';
         catResponderView.style.display = '';
         const alreadySubmitted = !!mySub || catSubmittedQuestionId === (q && q.id);
@@ -673,7 +679,7 @@
       }
       const iHaveBuzzed = (cat.buzzOrder || []).some(b => b.teamId === myTeamId);
       const iAmExcluded = (cat.buzzExcluded || []).includes(myTeamId);
-      if (iAmResponder) {
+      if (canAnswer) {
         catWaitingView.style.display = 'none';
         catResponderView.style.display = '';
         catOptionsList.style.display = 'none';

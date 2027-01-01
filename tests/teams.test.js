@@ -203,3 +203,23 @@ test('roster casuale: senza squadre create, la scelta del nome fallisce con un e
   admin.socket.close();
   player.socket.close();
 });
+
+test('modalità di ingresso: riattivare l\'elenco non richiede di riscriverlo', async (t) => {
+  const server = await startTestServer({ seedMode: 'empty' });
+  t.after(() => server.stop());
+  const admin = await connectAdmin(server.url, server.adminPassword);
+
+  await emitAndSettle(admin, 'admin:team:create', { name: 'Rossi' });
+  await emitAndSettle(admin, 'admin:roster:set', { mode: 'fixed', entries: [{ name: 'Mario', teamId: admin.pub.teams[0].id }] });
+  assert.equal(admin.pub.rosterActive, true);
+
+  await emitAndSettle(admin, 'admin:roster:clear');
+  assert.equal(admin.pub.rosterActive, false, 'ingresso libero: il roster resta salvato ma non attivo');
+  assert.equal(admin.adm.roster.length, 1, 'i nomi dell\'elenco non vengono persi disattivandolo');
+
+  await emitAndSettle(admin, 'admin:roster:enable');
+  assert.equal(admin.pub.rosterActive, true, 'riattivandolo torna subito disponibile, senza doverlo riscrivere');
+  assert.equal(admin.pub.rosterAvailable[0].name, 'Mario');
+
+  admin.socket.close();
+});

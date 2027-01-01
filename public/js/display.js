@@ -680,10 +680,11 @@
     categoryIntroCount.textContent = `Domande in questa categoria: ${cat.questionsLeftInCategory}`;
     categoryClaimRows.innerHTML = (state.teams || []).map(t => {
       const r = cat.responders[t.id];
+      const status = cat.openToAll ? '🔓 Chiunque può rispondere' : (r ? '✅ ' + escapeHtml(r.playerName) : '⏳ in attesa...');
       return `<div class="category-claim-row" style="border-color:${t.color}">
         <span class="dot" style="background:${t.color}"></span>
         <span class="grow">${escapeHtml(t.name)}</span>
-        <span>${r ? '✅ ' + escapeHtml(r.playerName) : '⏳ in attesa...'}</span>
+        <span>${status}</span>
       </div>`;
     }).join('');
   }
