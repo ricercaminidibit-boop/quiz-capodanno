@@ -50,7 +50,10 @@ async function connectDisplay(url) {
 
 // Emette un evento e aspetta che arrivi un nuovo state:admin/state:public (o semplicemente
 // un tempo fisso se il server non dovesse rispondere con un broadcast, es. input invalido).
-async function emitAndSettle(ctx, event, payload, settleMs = 120) {
+// 120ms bastava in locale ma si è visto fallire per un pelo su un runner CI più lento/carico
+// (un giro emit → server → broadcast → client non sempre finiva in tempo): un margine più
+// ampio costa pochi secondi in più a tutta la suite ma evita falsi negativi intermittenti.
+async function emitAndSettle(ctx, event, payload, settleMs = 200) {
   ctx.socket.emit(event, payload);
   await wait(settleMs);
 }
