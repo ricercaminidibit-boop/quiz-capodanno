@@ -199,14 +199,18 @@
     </div>
 
     <div class="card" style="margin-top:16px;">
-      <div class="row" style="justify-content:space-between;">
+      <div class="row" style="justify-content:space-between; flex-wrap:wrap;">
         <h3 style="margin:0;">📚 Banca domande</h3>
-        <div class="row">
+        <div class="row" style="flex-wrap:wrap;">
+          <select id="export-category-filter" style="max-width:220px;">
+            <option value="">Tutte le categorie</option>
+          </select>
           <button id="export-questions-btn" class="btn">⬇️ Esporta JSON</button>
           <button id="import-questions-btn" class="btn">⬆️ Importa JSON</button>
           <input type="file" id="import-questions-file" accept="application/json" style="display:none;">
         </div>
       </div>
+      <p class="muted" style="margin:4px 2px 0;">Seleziona una categoria per esportare solo le sue domande, o per assegnarla a tutte le domande che importi da un file (utile per riusare il sito per un'altra serata).</p>
       <div id="question-bank-list"></div>
     </div>
   </div>

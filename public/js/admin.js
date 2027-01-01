@@ -28,6 +28,13 @@
       const el = $(id);
       if (el) el.innerHTML = categoryOptionsHtml();
     });
+    // Qui (a differenza del form domanda) includiamo anche "storia": si può voler esportare o
+    // importare anche quelle domande, che restano comunque riservate al tipo 'history'.
+    const filterEl = $('export-category-filter');
+    if (filterEl) {
+      filterEl.innerHTML = '<option value="">Tutte le categorie</option>' +
+        Object.keys(CATEGORY_META).map(k => `<option value="${k}">${CATEGORY_META[k].emoji} ${escapeHtml(CATEGORY_META[k].label)}</option>`).join('');
+    }
   }
   populateCategorySelects();
 
@@ -460,14 +467,22 @@
     resetQuestionForm();
   });
 
-  // ---------- Export / import question bank ----------
+  // ---------- Export / import question bank (tutta o filtrata per categoria) ----------
+  function effectiveCategory(q) {
+    if (q.category) return q.category;
+    return FALLBACK_CATEGORY_BY_TYPE[q.type] || null;
+  }
+
   $('export-questions-btn').addEventListener('click', () => {
     if (!adm || !adm.questions.length) return alert('Nessuna domanda da esportare.');
-    const blob = new Blob([JSON.stringify(adm.questions, null, 2)], { type: 'application/json' });
+    const filter = $('export-category-filter').value;
+    const toExport = filter ? adm.questions.filter(q => effectiveCategory(q) === filter) : adm.questions;
+    if (!toExport.length) return alert('Nessuna domanda in questa categoria.');
+    const blob = new Blob([JSON.stringify(toExport, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'domande-quiz-capodanno.json';
+    a.download = filter ? `domande-${filter}.json` : 'domande-quiz-capodanno.json';
     a.click();
     URL.revokeObjectURL(url);
   });
@@ -482,8 +497,9 @@
         const parsed = JSON.parse(reader.result);
         const questions = Array.isArray(parsed) ? parsed : parsed.questions;
         if (!Array.isArray(questions)) throw new Error('Formato non valido');
-        socket.emit('admin:question:bulkAdd', { questions });
-        alert(`Importate ${questions.length} domande.`);
+        const categoryOverride = $('export-category-filter').value || undefined;
+        socket.emit('admin:question:bulkAdd', { questions, categoryOverride });
+        alert(`Importate ${questions.length} domande${categoryOverride ? ' nella categoria ' + CATEGORY_META[categoryOverride].label : ''}.`);
       } catch (err) {
         alert('File JSON non valido: ' + err.message);
       }
@@ -500,7 +516,7 @@
     } else {
       list.innerHTML = adm.questions.map(q => {
         const cat = (q.type === 'multiple' || q.type === 'open' || q.type === 'match' || q.type === 'history' || q.type === 'grid' || q.type === 'song' || q.type === 'image' || q.type === 'circuit')
-          ? CATEGORY_META[q.category || FALLBACK_CATEGORY_BY_TYPE[q.type]] : null;
+          ? CATEGORY_META[effectiveCategory(q)] : null;
         const subtitle = q.type === 'multiple'
           ? `${cat ? cat.emoji + ' ' + cat.label : ''} · Corretta: ${escapeHtml((q.options || [])[q.correctIndex] || '?')} · ${q.points} pt`
           : q.type === 'open'
@@ -521,6 +537,7 @@
           </div>
           ${(q.type === 'multiple' || q.type === 'open' || q.type === 'match' || q.type === 'history' || q.type === 'grid') ? '' : `<button class="btn" data-select="${q.id}">Carica ▶️</button>`}
           <button class="icon-btn" data-edit="${q.id}" title="Modifica">✎</button>
+          <button class="icon-btn" data-duplicate="${q.id}" title="Duplica">⧉</button>
           <button class="icon-btn" data-delete="${q.id}" title="Elimina">✕</button>
         </div>`;
       }).join('');
@@ -531,6 +548,9 @@
       list.querySelectorAll('[data-edit]').forEach(b => b.addEventListener('click', () => {
         const q = adm.questions.find(qq => qq.id === b.dataset.edit);
         if (q) startEditQuestion(q);
+      }));
+      list.querySelectorAll('[data-duplicate]').forEach(b => b.addEventListener('click', () => {
+        socket.emit('admin:question:duplicate', { id: b.dataset.duplicate });
       }));
       list.querySelectorAll('[data-delete]').forEach(b => b.addEventListener('click', () => {
         if (confirm('Eliminare questa domanda?')) socket.emit('admin:question:delete', { id: b.dataset.delete });
