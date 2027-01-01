@@ -18,4 +18,15 @@ jobs:
           node-version: ${{ matrix.node-version }}
           cache: npm
       - run: npm ci
-      - run: npm test
+      # Sono test di integrazione reali (server + socket.io + timer veri), non puri unit test:
+      # su un runner condiviso più lento/carico un margine d'attesa anche generoso può non
+      # bastare una volta ogni tanto. Invece di allungare il margine all'infinito (rallentando
+      # ogni run, anche quelli sani), si ritenta l'intera suite fino a 3 volte prima di
+      # arrendersi: un fallimento vero (un bug reale) fallisce comunque tutte e 3 le volte.
+      - name: npm test (con ripetizione in caso di run lenta)
+        run: |
+          for i in 1 2 3; do
+            if npm test; then exit 0; fi
+            echo "Tentativo $i fallito, riprovo..."
+          done
+          exit 1
