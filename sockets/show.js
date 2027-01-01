@@ -1,5 +1,6 @@
-// Conto alla rovescia di mezzanotte, podio finale, reset partita/impostazioni e l'unico
-// livello di "Annulla ultima azione".
+// Conto alla rovescia di mezzanotte, podio finale, reset partita/impostazioni e la
+// cronologia multi-livello di "Annulla ultima azione" (una pila di snapshot: ogni click
+// torna indietro di un altro passo, fino a UNDO_STACK_LIMIT azioni).
 const { nanoid } = require('nanoid');
 
 module.exports = function registerShowSockets(io, socket, gs) {
@@ -7,16 +8,16 @@ module.exports = function registerShowSockets(io, socket, gs) {
   const onAdmin = gs.makeOnAdmin(socket);
 
   onAdmin('admin:undo', () => {
-    if (!state.lastSnapshot) return;
+    const snapshot = state.undoStack.pop();
+    if (!snapshot) return;
     gs.clearAllCatTimers();
     if (state.catRound.historyTimerHandle) clearTimeout(state.catRound.historyTimerHandle);
-    db.setState(JSON.parse(JSON.stringify(state.lastSnapshot.db))).write();
-    state.round = JSON.parse(JSON.stringify(state.lastSnapshot.round));
-    state.catRound = { ...JSON.parse(JSON.stringify(state.lastSnapshot.catRound)), timers: {}, historyTimerHandle: null };
-    state.scarsissima = JSON.parse(JSON.stringify(state.lastSnapshot.scarsissima));
-    state.podiumVisible = state.lastSnapshot.podiumVisible;
-    state.countdown = JSON.parse(JSON.stringify(state.lastSnapshot.countdown));
-    state.lastSnapshot = null;
+    db.setState(JSON.parse(JSON.stringify(snapshot.db))).write();
+    state.round = JSON.parse(JSON.stringify(snapshot.round));
+    state.catRound = { ...JSON.parse(JSON.stringify(snapshot.catRound)), timers: {}, historyTimerHandle: null };
+    state.scarsissima = JSON.parse(JSON.stringify(snapshot.scarsissima));
+    state.podiumVisible = snapshot.podiumVisible;
+    state.countdown = JSON.parse(JSON.stringify(snapshot.countdown));
     broadcastAll();
   });
 

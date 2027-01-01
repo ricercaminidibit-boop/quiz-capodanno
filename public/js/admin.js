@@ -851,6 +851,16 @@
     renderCategoryPanel();
     renderCategoryBonusBar();
     renderPointsLog();
+    renderUndoButton();
+  }
+
+  // Annulla è ripetibile: ogni click torna indietro di un altro passo (fino a 20), non solo
+  // l'ultimo. Il pulsante mostra quanti passi sono disponibili e si disabilita a pila vuota.
+  function renderUndoButton() {
+    const n = (adm && adm.undoStackSize) || 0;
+    const btn = $('undo-btn');
+    btn.textContent = n > 0 ? `↩️ Annulla ultima azione (${n})` : '↩️ Annulla ultima azione';
+    btn.disabled = n === 0;
   }
 
   function renderPointsLog() {
