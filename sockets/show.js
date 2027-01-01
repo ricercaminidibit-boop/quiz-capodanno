@@ -10,15 +10,7 @@ module.exports = function registerShowSockets(io, socket, gs) {
   onAdmin('admin:undo', () => {
     const snapshot = state.undoStack.pop();
     if (!snapshot) return;
-    gs.clearAllCatTimers();
-    if (state.catRound.historyTimerHandle) clearTimeout(state.catRound.historyTimerHandle);
-    db.setState(JSON.parse(JSON.stringify(snapshot.db))).write();
-    state.round = JSON.parse(JSON.stringify(snapshot.round));
-    state.catRound = { ...JSON.parse(JSON.stringify(snapshot.catRound)), timers: {}, historyTimerHandle: null };
-    state.scarsissima = JSON.parse(JSON.stringify(snapshot.scarsissima));
-    state.podiumVisible = snapshot.podiumVisible;
-    state.statsVisible = !!snapshot.statsVisible;
-    state.countdown = JSON.parse(JSON.stringify(snapshot.countdown));
+    gs.applySnapshot(snapshot);
     broadcastAll();
   });
 

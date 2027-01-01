@@ -31,6 +31,14 @@
     <span id="conn-dot" class="chip" style="background:#333;">● offline</span>
   </div>
 
+  <div class="row" id="practice-bar" style="justify-content:space-between; align-items:center; margin-top:10px; padding:10px 14px; border-radius:10px; background:rgba(120,120,120,0.10); border:1px solid var(--card-border);">
+    <span id="practice-status-label">🟢 Gioco vero</span>
+    <span class="spacer"></span>
+    <button id="practice-enter-btn" class="btn">🎬 Entra in Prova Generale</button>
+    <button id="practice-exit-btn" class="btn btn-red" style="display:none;">🚪 Esci e ripristina il gioco vero</button>
+  </div>
+  <p class="muted" id="practice-hint" style="margin:4px 2px 0;">In Prova Generale puoi fare tutto liberamente (punteggi, domande, reset): uscendo, il gioco vero torna esattamente com'era prima di entrare.</p>
+
   <div class="row" style="justify-content:flex-end; margin-top:6px;">
     <button id="undo-btn" class="btn btn-red">↩️ Annulla ultima azione</button>
   </div>

@@ -64,6 +64,7 @@ io.on('connection', (socket) => {
   require('./sockets/bonuses')(io, socket, gs);
   require('./sockets/questions')(io, socket, gs);
   require('./sockets/show')(io, socket, gs);
+  require('./sockets/practice')(io, socket, gs);
 
   socket.on('disconnect', () => {
     gs.state.connectedPlayers.delete(socket.id);

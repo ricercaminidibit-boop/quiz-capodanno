@@ -204,8 +204,10 @@
     rosterError.style.display = '';
   });
 
+  const practiceBadge = document.getElementById('practice-badge');
   socket.on('state:public', (state) => {
     lastState = state;
+    if (practiceBadge) practiceBadge.classList.toggle('show', !!state.practiceMode);
     if (!joined) {
       if (state.rosterActive) {
         rosterJoinCard.style.display = '';

@@ -556,6 +556,16 @@
   $('podium-hide-btn').addEventListener('click', () => socket.emit('admin:podium:hide'));
   $('stats-show-btn').addEventListener('click', () => socket.emit('admin:stats:show'));
   $('stats-hide-btn').addEventListener('click', () => socket.emit('admin:stats:hide'));
+  $('practice-enter-btn').addEventListener('click', () => {
+    if (confirm('Entra in Prova Generale?\n\nPotrai fare tutto liberamente (punteggi, domande, reset) senza nessun rischio: uscendo, il gioco vero torna esattamente com\'è adesso.')) {
+      socket.emit('admin:practice:enter');
+    }
+  });
+  $('practice-exit-btn').addEventListener('click', () => {
+    if (confirm('Uscire dalla Prova Generale?\n\nTutto quello che è successo durante la prova (punteggi, domande, reset) verrà cancellato: il gioco torna esattamente com\'era prima di entrare.')) {
+      socket.emit('admin:practice:exit');
+    }
+  });
   $('save-time-limit-btn').addEventListener('click', () => {
     socket.emit('admin:settings:update', { answerTimeLimit: Number($('answer-time-limit').value) || 0 });
   });
@@ -854,6 +864,7 @@
     renderCategoryBonusBar();
     renderPointsLog();
     renderUndoButton();
+    renderPracticeBar();
   }
 
   // Annulla è ripetibile: ogni click torna indietro di un altro passo (fino a 20), non solo
@@ -863,6 +874,27 @@
     const btn = $('undo-btn');
     btn.textContent = n > 0 ? `↩️ Annulla ultima azione (${n})` : '↩️ Annulla ultima azione';
     btn.disabled = n === 0;
+  }
+
+  function renderPracticeBar() {
+    if (!pub) return;
+    const bar = $('practice-bar');
+    const label = $('practice-status-label');
+    const enterBtn = $('practice-enter-btn');
+    const exitBtn = $('practice-exit-btn');
+    if (pub.practiceMode) {
+      bar.style.background = 'rgba(245, 197, 66, 0.18)';
+      bar.style.borderColor = 'var(--gold)';
+      label.textContent = '🎬 PROVA GENERALE IN CORSO — non è il gioco vero';
+      enterBtn.style.display = 'none';
+      exitBtn.style.display = '';
+    } else {
+      bar.style.background = 'rgba(120,120,120,0.10)';
+      bar.style.borderColor = 'var(--card-border)';
+      label.textContent = '🟢 Gioco vero';
+      enterBtn.style.display = '';
+      exitBtn.style.display = 'none';
+    }
   }
 
   function renderPointsLog() {

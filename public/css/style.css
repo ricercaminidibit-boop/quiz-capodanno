@@ -159,3 +159,22 @@ label { display: block; margin: 14px 0 6px; font-size: 0.9rem; color: var(--mute
 
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.15); border-radius: 10px; }
+
+/* Condiviso tra schermo grande e telefoni: avviso ben visibile quando si è in "Prova
+   Generale", così nessuno scambia una prova per il gioco vero. */
+#practice-badge {
+  position: fixed;
+  top: 18px;
+  left: 18px;
+  z-index: 97;
+  display: none;
+  background: var(--gold);
+  color: #1a1400;
+  font-weight: 800;
+  font-size: 1.05rem;
+  padding: 8px 18px;
+  border-radius: 999px;
+  box-shadow: 0 0 14px rgba(245, 197, 66, 0.6);
+  max-width: calc(100vw - 36px);
+}
+#practice-badge.show { display: block; }

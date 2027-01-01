@@ -423,8 +423,15 @@
     }
   }
 
+  const practiceBadge = document.getElementById('practice-badge');
+  function updatePracticeBadge(state) {
+    if (!practiceBadge) return;
+    practiceBadge.classList.toggle('show', !!state.practiceMode);
+  }
+
   function render(state) {
     gameTitle.textContent = `🎉 ${state.settings.title || 'Quiz di Capodanno'} 🥂`;
+    updatePracticeBadge(state);
     if ((state.countdown && state.countdown.active) || state.podium || state.stats) {
       hideExitAppBanner();
       hideBonusBanner();
