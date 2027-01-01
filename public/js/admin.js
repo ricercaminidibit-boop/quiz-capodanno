@@ -764,15 +764,36 @@
   }
 
   // ---------- Roster (estrazione a sorpresa) ----------
+  // Ricorda la modalità selezionata nel form anche prima di salvare (es. appena aperta la
+  // pagina, o passando da pilotata a casuale senza ancora premere "Salva elenco").
+  let rosterModeSelected = null;
+
+  function currentRosterMode() {
+    if (rosterModeSelected) return rosterModeSelected;
+    return (pub && pub.settings && pub.settings.rosterMode === 'random') ? 'random' : 'fixed';
+  }
+
   function renderRosterEditor() {
     if (!pub) return;
+    const mode = currentRosterMode();
+    $('roster-mode-fixed').checked = mode === 'fixed';
+    $('roster-mode-random').checked = mode === 'random';
+    $('roster-mode-hint').textContent = mode === 'random'
+      ? 'Scrivi solo i nomi, senza squadra: il sito estrae davvero a sorte chi va in quale squadra nel momento in cui la persona sceglie il proprio nome, tenendo le squadre bilanciate.'
+      : 'Scrivi i nomi delle persone di ogni squadra (uno per riga): la squadra è già decisa da te, solo l\'ordine dei nomi nell\'elenco è mischiato.';
+
     const el = $('roster-teams-editor');
-    const rosterByTeam = {};
-    (adm && adm.roster || []).forEach(r => { (rosterByTeam[r.teamId] = rosterByTeam[r.teamId] || []).push(r); });
     if (!pub.teams.length) {
       el.innerHTML = '<p class="muted">Crea prima le squadre qui sopra.</p>';
       return;
     }
+    if (mode === 'random') {
+      const names = (adm && adm.roster || []).map(r => r.name).join('\n');
+      el.innerHTML = `<textarea id="roster-random-names" rows="8" placeholder="Un nome per riga" style="width:100%; font-family:inherit;">${escapeHtml(names)}</textarea>`;
+      return;
+    }
+    const rosterByTeam = {};
+    (adm && adm.roster || []).forEach(r => { (rosterByTeam[r.teamId] = rosterByTeam[r.teamId] || []).push(r); });
     el.innerHTML = pub.teams.map(t => {
       const names = (rosterByTeam[t.id] || []).map(r => r.name).join('\n');
       return `<div style="margin-bottom:14px;">
@@ -787,16 +808,35 @@
     const roster = (adm && adm.roster) || [];
     if (!roster.length) { el.textContent = 'Nessun elenco impostato: iscrizione libera con nome a scelta.'; return; }
     const claimed = roster.filter(r => r.claimedPlayerId).length;
-    el.textContent = `${claimed}/${roster.length} persone hanno già scelto il proprio nome.`;
+    let text = `${claimed}/${roster.length} persone hanno già scelto il proprio nome.`;
+    if (pub && pub.settings && pub.settings.rosterMode === 'random' && pub.teams.length) {
+      const counts = {};
+      roster.forEach(r => { if (r.teamId) counts[r.teamId] = (counts[r.teamId] || 0) + 1; });
+      text += ' Finora estratte: ' + pub.teams.map(t => `${escapeHtml(t.name)} ${counts[t.id] || 0}`).join(', ') + '.';
+    }
+    el.textContent = text;
   }
 
+  document.querySelectorAll('input[name="roster-mode"]').forEach(radio => {
+    radio.addEventListener('change', () => {
+      rosterModeSelected = radio.value;
+      renderRosterEditor();
+    });
+  });
+
   $('roster-save-btn').addEventListener('click', () => {
+    const mode = currentRosterMode();
+    if (mode === 'random') {
+      const entries = ($('roster-random-names').value || '').split('\n').map(n => n.trim()).filter(Boolean).map(name => ({ name }));
+      socket.emit('admin:roster:set', { mode: 'random', entries });
+      return;
+    }
     const entries = [];
     document.querySelectorAll('[data-roster-team]').forEach(ta => {
       const teamId = ta.dataset.rosterTeam;
       ta.value.split('\n').map(n => n.trim()).filter(Boolean).forEach(name => entries.push({ name, teamId }));
     });
-    socket.emit('admin:roster:set', { entries });
+    socket.emit('admin:roster:set', { mode: 'fixed', entries });
   });
 
   $('roster-clear-btn').addEventListener('click', () => {

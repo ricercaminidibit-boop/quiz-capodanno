@@ -89,22 +89,44 @@ module.exports = function registerTeamSockets(io, socket, gs) {
   });
 
   // ---------- Estrazione a sorpresa (elenco nomi preimpostato) ----------
-  onAdmin('admin:roster:set', ({ entries } = {}) => {
+  // Due modalità:
+  // - 'fixed' (pilotata): il conduttore decide in anticipo la squadra di ogni nome; l'unica
+  //   sorpresa è l'ordine (mischiato) in cui i nomi appaiono nella lista.
+  // - 'random' (davvero casuale): il conduttore scrive solo i nomi, senza squadra. La squadra
+  //   viene estratta per davvero nel momento in cui la persona sceglie il proprio nome,
+  //   scegliendo a sorte tra le squadre con meno persone finora assegnate (per restare
+  //   equilibrate, come mazzi di carte distribuiti uno a testa, ma senza nessuna scelta umana).
+  onAdmin('admin:roster:set', ({ entries, mode } = {}) => {
     if (!Array.isArray(entries)) return;
+    const rosterMode = mode === 'random' ? 'random' : 'fixed';
     const existing = db.get('roster').value();
-    const existingByKey = new Map(existing.map(r => [r.name + '::' + r.teamId, r]));
-    const next = entries.map(({ name, teamId }) => {
-      name = String(name || '').trim().slice(0, 40);
-      if (!name || !teamId || !findTeam(teamId)) return null;
-      const key = name + '::' + teamId;
-      return existingByKey.get(key) || { id: nanoid(8), name, teamId, claimedPlayerId: null };
-    }).filter(Boolean);
+    let next;
+    if (rosterMode === 'fixed') {
+      const existingByKey = new Map(existing.map(r => [r.name + '::' + r.teamId, r]));
+      next = entries.map(({ name, teamId }) => {
+        name = String(name || '').trim().slice(0, 40);
+        if (!name || !teamId || !findTeam(teamId)) return null;
+        const key = name + '::' + teamId;
+        return existingByKey.get(key) || { id: nanoid(8), name, teamId, claimedPlayerId: null };
+      }).filter(Boolean);
+    } else {
+      // In modalità casuale non c'è una chiave team a cui agganciarsi: si riusa una voce
+      // esistente con lo stesso nome (se c'era) così chi ha già scelto non perde la squadra
+      // già estratta risalvando l'elenco (es. aggiungendo altri nomi a serata iniziata).
+      const existingByName = new Map(existing.map(r => [r.name, r]));
+      next = entries.map(({ name }) => {
+        name = String(name || '').trim().slice(0, 40);
+        if (!name) return null;
+        return existingByName.get(name) || { id: nanoid(8), name, teamId: null, claimedPlayerId: null };
+      }).filter(Boolean);
+    }
     for (let i = next.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [next[i], next[j]] = [next[j], next[i]];
     }
     db.set('roster', next).write();
     db.set('settings.rosterEnabled', true).write();
+    db.set('settings.rosterMode', rosterMode).write();
     broadcastAll();
   });
 
@@ -113,16 +135,29 @@ module.exports = function registerTeamSockets(io, socket, gs) {
     broadcastAll();
   });
 
+  // Tra le squadre con il minor numero di persone già estratte (in modalità casuale), ne
+  // sceglie una a caso: così il risultato resta imprevedibile ma le squadre restano bilanciate.
+  function pickBalancedTeam() {
+    const teams = db.get('teams').value();
+    if (!teams.length) return null;
+    const roster = db.get('roster').value();
+    const counts = new Map(teams.map(t => [t.id, 0]));
+    roster.forEach(r => { if (r.teamId && counts.has(r.teamId)) counts.set(r.teamId, counts.get(r.teamId) + 1); });
+    const minCount = Math.min(...teams.map(t => counts.get(t.id)));
+    const candidates = teams.filter(t => counts.get(t.id) === minCount);
+    return candidates[Math.floor(Math.random() * candidates.length)];
+  }
+
   socket.on('player:claimRoster', ({ rosterId } = {}) => {
     const entry = db.get('roster').find({ id: rosterId }).value();
     if (!entry) { socket.emit('player:claimError', { message: 'Nome non disponibile: qualcuno potrebbe averlo appena scelto.' }); return; }
     if (entry.claimedPlayerId) { socket.emit('player:claimError', { message: 'Questo nome è già stato scelto da qualcun altro.' }); return; }
-    const team = findTeam(entry.teamId);
+    const team = entry.teamId ? findTeam(entry.teamId) : pickBalancedTeam();
     if (!team) { socket.emit('player:claimError', { message: 'Squadra non trovata.' }); return; }
 
     const player = { id: nanoid(10), name: entry.name, teamId: team.id, createdAt: Date.now() };
     db.get('players').push(player).write();
-    db.get('roster').find({ id: rosterId }).assign({ claimedPlayerId: player.id }).write();
+    db.get('roster').find({ id: rosterId }).assign({ teamId: team.id, claimedPlayerId: player.id }).write();
 
     state.connectedPlayers.set(socket.id, { playerId: player.id, teamId: team.id });
     socket.data.playerId = player.id;
