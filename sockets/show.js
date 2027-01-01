@@ -17,6 +17,7 @@ module.exports = function registerShowSockets(io, socket, gs) {
     state.catRound = { ...JSON.parse(JSON.stringify(snapshot.catRound)), timers: {}, historyTimerHandle: null };
     state.scarsissima = JSON.parse(JSON.stringify(snapshot.scarsissima));
     state.podiumVisible = snapshot.podiumVisible;
+    state.statsVisible = !!snapshot.statsVisible;
     state.countdown = JSON.parse(JSON.stringify(snapshot.countdown));
     broadcastAll();
   });
@@ -73,6 +74,16 @@ module.exports = function registerShowSockets(io, socket, gs) {
   });
   onAdmin('admin:podium:hide', () => {
     state.podiumVisible = false;
+    broadcastPublic();
+  });
+
+  // ---------- Riepilogo statistiche di fine serata ----------
+  onAdmin('admin:stats:show', () => {
+    state.statsVisible = true;
+    broadcastPublic();
+  });
+  onAdmin('admin:stats:hide', () => {
+    state.statsVisible = false;
     broadcastPublic();
   });
 };

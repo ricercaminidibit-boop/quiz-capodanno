@@ -554,6 +554,8 @@
   // ---------- Control tab ----------
   $('podium-show-btn').addEventListener('click', () => socket.emit('admin:podium:show'));
   $('podium-hide-btn').addEventListener('click', () => socket.emit('admin:podium:hide'));
+  $('stats-show-btn').addEventListener('click', () => socket.emit('admin:stats:show'));
+  $('stats-hide-btn').addEventListener('click', () => socket.emit('admin:stats:hide'));
   $('save-time-limit-btn').addEventListener('click', () => {
     socket.emit('admin:settings:update', { answerTimeLimit: Number($('answer-time-limit').value) || 0 });
   });

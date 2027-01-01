@@ -6,6 +6,7 @@
     wheel: document.getElementById('wheel-view'),
     countdown: document.getElementById('countdown-view'),
     podium: document.getElementById('podium-view'),
+    stats: document.getElementById('stats-view'),
     teamDraw: document.getElementById('team-draw-view'),
     categoryWheel: document.getElementById('category-wheel-view'),
     categoryIntro: document.getElementById('category-intro-view'),
@@ -355,6 +356,33 @@
     podiumRevealing = false;
   }
 
+  // ---------- End-of-night stats highlights ----------
+  const statsCards = document.getElementById('stats-cards');
+  let lastStatsSignature = null;
+
+  function renderStatsCards(stats) {
+    const signature = JSON.stringify(stats);
+    if (signature === lastStatsSignature) return; // già disegnato con questi stessi dati
+    lastStatsSignature = signature;
+
+    const cards = [];
+    cards.push(`<div class="stats-card"><div class="stats-card-emoji">🎯</div><div class="stats-card-label">Cambi di punteggio nella serata</div><div class="stats-card-value">${stats.totalEvents}</div></div>`);
+    cards.push(`<div class="stats-card"><div class="stats-card-emoji">🔄</div><div class="stats-card-label">Cambi di leadership</div><div class="stats-card-value">${stats.leadChanges}</div></div>`);
+    if (stats.biggestGain) {
+      cards.push(`<div class="stats-card" style="border-color:${stats.biggestGain.color}"><div class="stats-card-emoji">💥</div><div class="stats-card-label">Il colpo più pesante</div><div class="stats-card-value" style="color:${stats.biggestGain.color}">${escapeHtml(stats.biggestGain.teamName)}</div><div class="stats-card-sub">+${stats.biggestGain.delta} pt · ${escapeHtml(stats.biggestGain.reason)}</div></div>`);
+    }
+    if (stats.biggestLoss) {
+      cards.push(`<div class="stats-card" style="border-color:${stats.biggestLoss.color}"><div class="stats-card-emoji">📉</div><div class="stats-card-label">La batosta peggiore</div><div class="stats-card-value" style="color:${stats.biggestLoss.color}">${escapeHtml(stats.biggestLoss.teamName)}</div><div class="stats-card-sub">${stats.biggestLoss.delta} pt · ${escapeHtml(stats.biggestLoss.reason)}</div></div>`);
+    }
+    if (stats.topGainer) {
+      cards.push(`<div class="stats-card" style="border-color:${stats.topGainer.color}"><div class="stats-card-emoji">📈</div><div class="stats-card-label">Chi ha guadagnato più punti in totale</div><div class="stats-card-value" style="color:${stats.topGainer.color}">${escapeHtml(stats.topGainer.teamName)}</div><div class="stats-card-sub">+${stats.topGainer.gained} pt guadagnati</div></div>`);
+    }
+    if (stats.mostActiveTeam) {
+      cards.push(`<div class="stats-card" style="border-color:${stats.mostActiveTeam.color}"><div class="stats-card-emoji">⚡</div><div class="stats-card-label">Squadra più sul pezzo</div><div class="stats-card-value" style="color:${stats.mostActiveTeam.color}">${escapeHtml(stats.mostActiveTeam.teamName)}</div><div class="stats-card-sub">${stats.mostActiveTeam.events} variazioni di punteggio</div></div>`);
+    }
+    statsCards.innerHTML = cards.join('');
+  }
+
   let exitAppBannerTimer = null;
   let lastHiddenSignature = '';
   function hideExitAppBanner() {
@@ -397,7 +425,7 @@
 
   function render(state) {
     gameTitle.textContent = `🎉 ${state.settings.title || 'Quiz di Capodanno'} 🥂`;
-    if ((state.countdown && state.countdown.active) || state.podium) {
+    if ((state.countdown && state.countdown.active) || state.podium || state.stats) {
       hideExitAppBanner();
       hideBonusBanner();
       hideCelebration();
@@ -429,6 +457,12 @@
       return;
     } else {
       podiumRevealed = false;
+    }
+
+    if (state.stats) {
+      setView('stats');
+      renderStatsCards(state.stats);
+      return;
     }
 
     if (state.category && state.category.active) {
