@@ -170,9 +170,22 @@
   const socket = io();
   const storedPlayerId = localStorage.getItem('nye_player_id') || null;
 
-  socket.on('connect', () => {
-    socket.emit('hello', { role: 'player', playerId: storedPlayerId });
+  function sendHello() {
+    socket.emit('hello', { role: 'player', playerId: myPlayerId || storedPlayerId });
+  }
+
+  socket.on('connect', sendHello);
+
+  // Il telefono a volte "perde" la connessione in silenzio (schermo bloccato, app in
+  // background, WiFi instabile) senza un vero evento di disconnessione: per evitare che
+  // il pulsante "Rispondo io" resti bloccato finché non si ricarica la pagina a mano,
+  // ri-mandiamo 'hello' ogni volta che il telefono torna visibile/attivo, e comunque
+  // periodicamente come rete di sicurezza.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && socket.connected) sendHello();
   });
+  window.addEventListener('focus', () => { if (socket.connected) sendHello(); });
+  setInterval(() => { if (socket.connected) sendHello(); }, 15000);
 
   socket.on('player:session', ({ playerId, name, teamId }) => {
     localStorage.setItem('nye_player_id', playerId);

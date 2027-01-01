@@ -542,6 +542,7 @@
         <span class="spacer"></span>
         <button class="btn btn-green" data-correct="${b.teamId}">✅ Corretto</button>
         <button class="btn btn-red" data-wrong="${b.teamId}">❌ Sbagliato</button>
+        <button class="icon-btn" data-void="${b.teamId}" title="Annulla questo buzz: non conta né giusto né sbagliato, riapre il buzzer">↩️</button>
       </div>`;
     });
     if (pub.excludedTeams.length) {
@@ -561,6 +562,7 @@
 
     list.querySelectorAll('[data-correct]').forEach(b => b.addEventListener('click', () => socket.emit('admin:answer:correct', { teamId: b.dataset.correct })));
     list.querySelectorAll('[data-wrong]').forEach(b => b.addEventListener('click', () => socket.emit('admin:answer:wrong', { teamId: b.dataset.wrong })));
+    list.querySelectorAll('[data-void]').forEach(b => b.addEventListener('click', () => socket.emit('admin:answer:void', { teamId: b.dataset.void })));
     const mc = $('manual-correct-btn'), mw = $('manual-wrong-btn'), ms = $('manual-team-select');
     if (mc) mc.addEventListener('click', () => socket.emit('admin:answer:correct', { teamId: ms.value }));
     if (mw) mw.addEventListener('click', () => socket.emit('admin:answer:wrong', { teamId: ms.value }));
@@ -596,18 +598,18 @@
       const steal = t.stealBonus || 0;
       const fifty = t.fiftyFiftyBonus || 0;
       const others = pub.teams.filter(o => o.id !== t.id);
+      const leader = others.length ? others.reduce((best, o) => o.score > best.score ? o : best, others[0]) : null;
       const stealRow = steal > 0 ? `
         <div class="row" style="gap:6px; margin-top:4px;">
           <span class="chip" style="background:#5d4037;">🔓 Furto x${steal}</span>
-          <select data-steal-target="${t.id}" style="max-width:140px;">
-            ${others.map(o => `<option value="${o.id}">${escapeHtml(o.name)}</option>`).join('')}
-          </select>
-          <button class="btn" data-steal-use="${t.id}" style="padding:4px 10px;">Ruba!</button>
+          <button class="btn" data-steal-use="${t.id}" style="padding:4px 10px;" ${leader ? '' : 'disabled'}>Ruba 1 punto a ${leader ? escapeHtml(leader.name) : '(nessuna squadra in testa)'}</button>
+          <button class="icon-btn" data-bonus-discard="${t.id}:steal" title="Scarta il bonus senza usarlo">✕</button>
         </div>` : '';
       const fiftyRow = fifty > 0 ? `
         <div class="row" style="gap:6px; margin-top:4px;">
           <span class="chip" style="background:#5d4037;">🎯 50:50 x${fifty}</span>
           <button class="btn" data-fifty-use="${t.id}" ${fiftyFiftyAvailableNow && !(cat.submissions[t.id]) && !(cat.fiftyFifty && cat.fiftyFifty[t.id]) ? '' : 'disabled title="Disponibile solo su una domanda a risposta multipla in corso, non ancora risposta"'}>Usa 50:50</button>
+          <button class="icon-btn" data-bonus-discard="${t.id}:fiftyfifty" title="Scarta il bonus senza usarlo">✕</button>
         </div>` : '';
       const scarsissimaRow = t.scarsissimaEligible ? `
         <div class="row" style="gap:6px; margin-top:4px;">
@@ -637,12 +639,14 @@
       if (confirm('Eliminare questa squadra?')) socket.emit('admin:team:delete', { teamId: b.dataset.del });
     }));
     list.querySelectorAll('[data-steal-use]').forEach(b => b.addEventListener('click', () => {
-      const teamId = b.dataset.stealUse;
-      const sel = list.querySelector(`[data-steal-target="${teamId}"]`);
-      if (sel && sel.value) socket.emit('admin:bonus:steal', { teamId, targetTeamId: sel.value });
+      socket.emit('admin:bonus:steal', { teamId: b.dataset.stealUse });
     }));
     list.querySelectorAll('[data-fifty-use]').forEach(b => b.addEventListener('click', () => {
       socket.emit('admin:bonus:fiftyFifty', { teamId: b.dataset.fiftyUse });
+    }));
+    list.querySelectorAll('[data-bonus-discard]').forEach(b => b.addEventListener('click', () => {
+      const [teamId, bonusType] = b.dataset.bonusDiscard.split(':');
+      if (confirm('Scartare questo bonus senza usarlo?')) socket.emit('admin:bonus:discard', { teamId, bonusType });
     }));
     list.querySelectorAll('[data-scarsissima-start]').forEach(b => b.addEventListener('click', () => {
       socket.emit('admin:scarsissima:start', { teamId: b.dataset.scarsissimaStart });
@@ -798,6 +802,26 @@
     renderMidnight();
     renderCategoryPanel();
     renderCategoryBonusBar();
+    renderPointsLog();
+  }
+
+  function renderPointsLog() {
+    const el = $('points-log-list');
+    if (!el || !adm) return;
+    const log = adm.pointsLog || [];
+    if (!log.length) { el.innerHTML = 'Nessuna variazione di punteggio ancora registrata.'; return; }
+    el.innerHTML = log.map(e => {
+      const sign = e.delta > 0 ? '+' : '';
+      const deltaColor = e.delta > 0 ? 'var(--green)' : 'var(--red)';
+      const time = new Date(e.ts).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      return `<div class="list-item" style="flex-wrap:wrap;">
+        <span class="muted" style="min-width:64px;">${time}</span>
+        <span class="team-dot" style="background:${e.color}"></span>
+        <strong>${escapeHtml(e.teamName)}</strong>
+        <strong style="color:${deltaColor}; min-width:36px;">${sign}${e.delta}</strong>
+        <span class="muted">${escapeHtml(e.reason)}</span>
+      </div>`;
+    }).join('');
   }
 
   function renderCategoryBonusBar() {
@@ -811,15 +835,15 @@
       const fifty = t.fiftyFiftyBonus || 0;
       if (!steal && !fifty && !t.scarsissimaEligible) return '';
       const others = teams.filter(o => o.id !== t.id);
+      const leader = others.length ? others.reduce((best, o) => o.score > best.score ? o : best, others[0]) : null;
       const stealRow = steal > 0 ? `
         <span class="chip" style="background:#5d4037;">🔓 Furto x${steal}</span>
-        <select data-bonus-steal-target="${t.id}" style="max-width:140px;">
-          ${others.map(o => `<option value="${o.id}">${escapeHtml(o.name)}</option>`).join('')}
-        </select>
-        <button class="btn" data-bonus-steal-use="${t.id}" style="padding:4px 10px;">Ruba!</button>` : '';
+        <button class="btn" data-bonus-steal-use="${t.id}" style="padding:4px 10px;" ${leader ? '' : 'disabled'}>Ruba 1 punto a ${leader ? escapeHtml(leader.name) : '(nessuna squadra in testa)'}</button>
+        <button class="icon-btn" data-bonus-discard="${t.id}:steal" title="Scarta il bonus senza usarlo">✕</button>` : '';
       const fiftyRow = fifty > 0 ? `
         <span class="chip" style="background:#5d4037;">🎯 50:50 x${fifty}</span>
-        <button class="btn" data-bonus-fifty-use="${t.id}" ${fiftyFiftyAvailableNow && !(cat.submissions[t.id]) && !(cat.fiftyFifty && cat.fiftyFifty[t.id]) ? '' : 'disabled title="Disponibile solo su una domanda a risposta multipla in corso, non ancora risposta"'}>Usa 50:50</button>` : '';
+        <button class="btn" data-bonus-fifty-use="${t.id}" ${fiftyFiftyAvailableNow && !(cat.submissions[t.id]) && !(cat.fiftyFifty && cat.fiftyFifty[t.id]) ? '' : 'disabled title="Disponibile solo su una domanda a risposta multipla in corso, non ancora risposta"'}>Usa 50:50</button>
+        <button class="icon-btn" data-bonus-discard="${t.id}:fiftyfifty" title="Scarta il bonus senza usarlo">✕</button>` : '';
       const scarsissimaRow = t.scarsissimaEligible ? `
         <span class="chip" style="background:#7a1f1f;">🙈 Scarsissima</span>
         <button class="btn" data-bonus-scarsissima-start="${t.id}" ${pub.scarsissima && pub.scarsissima.active ? 'disabled' : ''}>🎲 Avvia estrazione</button>` : '';
@@ -828,12 +852,14 @@
     if (!rows) { el.innerHTML = ''; return; }
     el.innerHTML = `<div class="card"><h4 style="margin:0 0 8px;">🎁 Bonus pronti all'uso</h4>${rows}</div>`;
     el.querySelectorAll('[data-bonus-steal-use]').forEach(b => b.addEventListener('click', () => {
-      const teamId = b.dataset.bonusStealUse;
-      const sel = el.querySelector(`[data-bonus-steal-target="${teamId}"]`);
-      if (sel && sel.value) socket.emit('admin:bonus:steal', { teamId, targetTeamId: sel.value });
+      socket.emit('admin:bonus:steal', { teamId: b.dataset.bonusStealUse });
     }));
     el.querySelectorAll('[data-bonus-fifty-use]').forEach(b => b.addEventListener('click', () => {
       socket.emit('admin:bonus:fiftyFifty', { teamId: b.dataset.bonusFiftyUse });
+    }));
+    el.querySelectorAll('[data-bonus-discard]').forEach(b => b.addEventListener('click', () => {
+      const [teamId, bonusType] = b.dataset.bonusDiscard.split(':');
+      if (confirm('Scartare questo bonus senza usarlo?')) socket.emit('admin:bonus:discard', { teamId, bonusType });
     }));
     el.querySelectorAll('[data-bonus-scarsissima-start]').forEach(b => b.addEventListener('click', () => {
       socket.emit('admin:scarsissima:start', { teamId: b.dataset.bonusScarsissimaStart });
@@ -1063,6 +1089,7 @@
             <strong style="color:#1a1a1a;">🔔 ${escapeHtml(current.teamName)}</strong>
             <button class="btn btn-gold" data-buzz-judge="${current.teamId}:1">✅ Corretto</button>
             <button class="btn btn-red" data-buzz-judge="${current.teamId}:0">❌ Sbagliato</button>
+            <button class="icon-btn" data-buzz-void="${current.teamId}" title="Annulla questo buzz: non conta né giusto né sbagliato, riapre il buzzer">↩️</button>
           </div>`;
       } else if (cat.buzzDone) {
         buzzHtml = `<p class="muted">Nessuno ha risposto in tempo.</p>`;
@@ -1091,6 +1118,9 @@
       panel.querySelectorAll('[data-buzz-judge]').forEach(b => b.addEventListener('click', () => {
         const [teamId, correct] = b.dataset.buzzJudge.split(':');
         socket.emit('admin:category:buzzJudge', { teamId, correct: correct === '1' });
+      }));
+      panel.querySelectorAll('[data-buzz-void]').forEach(b => b.addEventListener('click', () => {
+        socket.emit('admin:category:buzzVoid', { teamId: b.dataset.buzzVoid });
       }));
       const nextBtn = $('buzz-next-btn'); if (nextBtn) nextBtn.addEventListener('click', () => socket.emit('admin:category:nextQuestion'));
       const forceRevealBtn = $('buzz-force-reveal-btn');

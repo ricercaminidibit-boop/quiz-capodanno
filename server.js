@@ -282,8 +282,7 @@ function resolveCatRoundReveal(q) {
     const pts = sub.correct ? (q.points || 10) : 0;
     setTimeout(() => {
       if (pts > 0) {
-        const fresh = findTeam(t.id);
-        if (fresh) db.get('teams').find({ id: t.id }).assign({ score: (fresh.score || 0) + pts }).write();
+        awardPoints(t.id, pts, `Risposta corretta: "${q && q.text ? q.text.slice(0, 80) : 'domanda'}"`);
       }
       applyStreakUpdate(t.id, !!sub.correct);
       const team2 = findTeam(t.id);
@@ -500,7 +499,8 @@ function adminState() {
     roster: db.get('roster').value(),
     categoryVisibility: catRound.visibility,
     categoryCurrentQuestion: catRound.currentQuestionId ? db.get('questions').find({ id: catRound.currentQuestionId }).value() : null,
-    categoryHistoryQuestion: catRound.historyQuestionId ? db.get('questions').find({ id: catRound.historyQuestionId }).value() : null
+    categoryHistoryQuestion: catRound.historyQuestionId ? db.get('questions').find({ id: catRound.historyQuestionId }).value() : null,
+    pointsLog: [...(db.get('pointsLog').value() || [])].reverse()
   };
 }
 
@@ -538,14 +538,14 @@ function applyStreakUpdate(teamId, correct) {
   if (correct) {
     const newStreak = (team.correctStreak || 0) + 1;
     const patch = { correctStreak: newStreak, wrongStreak: 0 };
-    if (newStreak === 2) patch.stealBonus = (team.stealBonus || 0) + 1;
+    if (newStreak === 2) patch.fiftyFiftyBonus = (team.fiftyFiftyBonus || 0) + 1;
     if (newStreak === 3) {
-      patch.fiftyFiftyBonus = (team.fiftyFiftyBonus || 0) + 1;
+      patch.stealBonus = (team.stealBonus || 0) + 1;
       patch.correctStreak = 0;
     }
     db.get('teams').find({ id: teamId }).assign(patch).write();
-    if (newStreak === 2) io.to('game').emit('fx:bonusUnlocked', { teamId, teamName: team.name, color: team.color, bonusType: 'steal' });
-    if (newStreak === 3) io.to('game').emit('fx:bonusUnlocked', { teamId, teamName: team.name, color: team.color, bonusType: 'fiftyfifty' });
+    if (newStreak === 2) io.to('game').emit('fx:bonusUnlocked', { teamId, teamName: team.name, color: team.color, bonusType: 'fiftyfifty' });
+    if (newStreak === 3) io.to('game').emit('fx:bonusUnlocked', { teamId, teamName: team.name, color: team.color, bonusType: 'steal' });
   } else {
     const newWrongStreak = (team.wrongStreak || 0) + 1;
     const patch = { wrongStreak: newWrongStreak, correctStreak: 0 };
@@ -555,6 +555,41 @@ function applyStreakUpdate(teamId, correct) {
     }
     db.get('teams').find({ id: teamId }).assign(patch).write();
   }
+}
+
+// Applica una variazione di punteggio a una squadra e la registra nella cronologia
+// (tab admin "Cronologia punti"), con il motivo in italiano. extraPatch permette di
+// scrivere anche altri campi (es. stealBonus) nella stessa operazione.
+function awardPoints(teamId, delta, reason, extraPatch = {}) {
+  const team = findTeam(teamId);
+  if (!team) return;
+  delta = Number(delta) || 0;
+  const patch = { ...extraPatch };
+  if (delta !== 0) patch.score = (team.score || 0) + delta;
+  if (Object.keys(patch).length) db.get('teams').find({ id: teamId }).assign(patch).write();
+  if (delta !== 0) {
+    const entry = {
+      id: nanoid(8),
+      ts: Date.now(),
+      teamId,
+      teamName: team.name,
+      color: team.color,
+      delta,
+      reason: String(reason || '').slice(0, 200)
+    };
+    const log = db.get('pointsLog').value() || [];
+    log.push(entry);
+    if (log.length > 300) log.shift();
+    db.set('pointsLog', log).write();
+  }
+}
+
+// Trova la squadra con più punti, escludendo una squadra (usata per il bersaglio
+// automatico del bonus "Ruba un punto": deve sempre colpire la squadra in testa).
+function leaderOtherThan(teamId) {
+  const others = db.get('teams').value().filter(t => t.id !== teamId);
+  if (!others.length) return null;
+  return others.reduce((best, t) => (t.score || 0) > (best.score || 0) ? t : best, others[0]);
 }
 
 function triggerScarsissima(teamId) {
@@ -569,16 +604,16 @@ function triggerScarsissima(teamId) {
     const others = db.get('teams').value().filter(t => t.id !== teamId);
     const isBonus = Math.random() < 0.5;
     if (isBonus) {
-      db.get('teams').find({ id: teamId }).assign({ score: (current.score || 0) + 2 }).write();
+      awardPoints(teamId, 2, 'Premio di consolazione (Squadra scarsissima)');
       if (others.length) {
         const target = others[Math.floor(Math.random() * others.length)];
-        db.get('teams').find({ id: target.id }).assign({ score: (target.score || 0) - 2 }).write();
+        awardPoints(target.id, -2, `Furto premio di consolazione da ${current.name} (Squadra scarsissima)`);
         scarsissima.targetTeamId = target.id;
         scarsissima.targetTeamName = target.name;
       }
       scarsissima.outcome = 'bonus';
     } else {
-      db.get('teams').find({ id: teamId }).assign({ score: (current.score || 0) - 2 }).write();
+      awardPoints(teamId, -2, 'Punizione all\'ignoranza (Squadra scarsissima)');
       scarsissima.outcome = 'malus';
     }
     broadcastAll();
@@ -940,7 +975,7 @@ io.on('connection', (socket) => {
     const team = findTeam(teamId);
     if (!team) return;
     if (correct) {
-      db.get('teams').find({ id: teamId }).assign({ score: (team.score || 0) + (q.points || 10) }).write();
+      awardPoints(teamId, q.points || 10, `Risposta corretta al buzzer: "${q.text ? q.text.slice(0, 80) : ''}"`);
       applyStreakUpdate(teamId, true);
       catRound.buzzDone = true;
       catRound.buzzerOpen = false;
@@ -967,10 +1002,24 @@ io.on('connection', (socket) => {
     broadcastAll();
   });
 
+  // Annulla il buzz di una squadra senza contarlo giusto o sbagliato (nessun punto,
+  // nessuno streak, non viene esclusa): il buzzer si riapre subito.
+  onAdmin('admin:category:buzzVoid', ({ teamId } = {}) => {
+    if (catRound.phase !== 'buzzQuestion') return;
+    catRound.buzzOrder = catRound.buzzOrder.filter(b => b.teamId !== teamId);
+    catRound.buzzerOpen = true;
+    broadcastAll();
+  });
+
   // Il conduttore rinuncia: nessuna squadra ha indovinato (o non ha mai buzzato). Rivela la
   // risposta e permette di avanzare, senza assegnare punti a nessuno.
   onAdmin('admin:category:buzzForceReveal', () => {
     if (catRound.phase !== 'buzzQuestion' || catRound.buzzDone) return;
+    // Nessuna squadra ha indovinato: conta come risposta sbagliata (ai fini di "squadra
+    // scarsissima") per tutte le squadre che non hanno già sbagliato su questa domanda.
+    db.get('teams').value().forEach(t => {
+      if (!catRound.buzzExcluded.includes(t.id)) applyStreakUpdate(t.id, false);
+    });
     catRound.buzzDone = true;
     catRound.buzzerOpen = false;
     catRound.songPlaying = false;
@@ -985,7 +1034,7 @@ io.on('connection', (socket) => {
     const team = findTeam(teamId);
     if (!team) return;
     catRound.gridCells[key] = teamId;
-    db.get('teams').find({ id: teamId }).assign({ score: (team.score || 0) + 1 }).write();
+    awardPoints(teamId, 1, 'Segnalino piazzato nella griglia "Chi è chi?" (Spettacolo)');
     broadcastAll();
   });
 
@@ -995,10 +1044,7 @@ io.on('connection', (socket) => {
     const teamId = catRound.gridCells[key];
     if (!teamId) return;
     delete catRound.gridCells[key];
-    const team = findTeam(teamId);
-    if (team) {
-      db.get('teams').find({ id: teamId }).assign({ score: (team.score || 0) - 1 }).write();
-    }
+    awardPoints(teamId, -1, 'Rimozione segnalino griglia (correzione conduttore)');
     broadcastAll();
   });
 
@@ -1007,7 +1053,7 @@ io.on('connection', (socket) => {
     const teams = db.get('teams').value();
     if (!teams.length) return;
     const top = teams.reduce((best, t) => (t.score || 0) > (best.score || 0) ? t : best, teams[0]);
-    db.get('teams').find({ id: top.id }).assign({ score: (top.score || 0) + 3 }).write();
+    awardPoints(top.id, 3, 'Bonus finale griglia (+3 alla squadra con più segnalini)');
     io.to('game').emit('fx:category:answered', { teamId: top.id, teamName: top.name, color: top.color, correct: true, halved: false, points: 3 });
     broadcastAll();
   });
@@ -1075,7 +1121,7 @@ io.on('connection', (socket) => {
       if (!Number.isFinite(num) || num <= 0) return;
       const team = findTeam(teamId);
       if (!team) return;
-      db.get('teams').find({ id: teamId }).assign({ score: (team.score || 0) + num }).write();
+      awardPoints(teamId, num, `Storia e Geografia: ${num} personaggio/i indovinato/i`);
       awarded.push({ teamId, teamName: team.name, color: team.color, points: num });
     });
     if (awarded.length) io.to('game').emit('fx:history:pointsAwarded', { awarded });
@@ -1202,7 +1248,7 @@ io.on('connection', (socket) => {
     const prevAwarded = sub.pointsAwarded || 0;
     const newAwarded = correct ? (q.points || 10) : 0;
     if (newAwarded !== prevAwarded) {
-      db.get('teams').find({ id: teamId }).assign({ score: (team.score || 0) - prevAwarded + newAwarded }).write();
+      awardPoints(teamId, newAwarded - prevAwarded, `Domanda aperta giudicata ${correct ? 'corretta' : 'sbagliata'}: "${q.text ? q.text.slice(0, 80) : ''}"`);
     }
     sub.correct = !!correct;
     sub.pointsAwarded = newAwarded;
@@ -1223,15 +1269,29 @@ io.on('connection', (socket) => {
     triggerScarsissima(teamId);
   });
 
-  onAdmin('admin:bonus:steal', ({ teamId, targetTeamId } = {}) => {
+  onAdmin('admin:bonus:steal', ({ teamId } = {}) => {
     const team = findTeam(teamId);
-    const target = findTeam(targetTeamId);
-    if (!team || !target || team.id === target.id) return;
-    if (!(team.stealBonus > 0)) return;
-    db.get('teams').find({ id: team.id }).assign({ stealBonus: team.stealBonus - 1, score: (team.score || 0) + 1 }).write();
-    db.get('teams').find({ id: target.id }).assign({ score: (target.score || 0) - 1 }).write();
+    if (!team || !(team.stealBonus > 0)) return;
+    // Il furto colpisce sempre la squadra in testa alla classifica (mai una scelta manuale).
+    const target = leaderOtherThan(teamId);
+    if (!target) return;
+    db.get('teams').find({ id: team.id }).assign({ stealBonus: team.stealBonus - 1 }).write();
+    awardPoints(team.id, 1, 'Bonus "Ruba un punto" usato');
+    awardPoints(target.id, -1, `Punto rubato da ${team.name} (bonus "Ruba un punto")`);
     io.to('game').emit('fx:bonusUsed', { type: 'steal', teamId: team.id, teamName: team.name, color: team.color, targetTeamId: target.id, targetTeamName: target.name });
     broadcastAll();
+  });
+
+  onAdmin('admin:bonus:discard', ({ teamId, bonusType } = {}) => {
+    const team = findTeam(teamId);
+    if (!team) return;
+    if (bonusType === 'steal' && team.stealBonus > 0) {
+      db.get('teams').find({ id: teamId }).assign({ stealBonus: team.stealBonus - 1 }).write();
+      broadcastAll();
+    } else if (bonusType === 'fiftyfifty' && team.fiftyFiftyBonus > 0) {
+      db.get('teams').find({ id: teamId }).assign({ fiftyFiftyBonus: team.fiftyFiftyBonus - 1 }).write();
+      broadcastAll();
+    }
   });
 
   onAdmin('admin:bonus:fiftyFifty', ({ teamId } = {}) => {
@@ -1253,7 +1313,7 @@ io.on('connection', (socket) => {
   onAdmin('admin:team:score', ({ teamId, delta } = {}) => {
     const team = findTeam(teamId);
     if (!team) return;
-    db.get('teams').find({ id: teamId }).assign({ score: (team.score || 0) + Number(delta || 0) }).write();
+    awardPoints(teamId, Number(delta || 0), 'Modifica manuale del conduttore');
     broadcastAll();
   });
 
@@ -1368,7 +1428,7 @@ io.on('connection', (socket) => {
     const team = findTeam(teamId);
     if (!team) return;
     const points = q ? q.points : 10;
-    db.get('teams').find({ id: teamId }).assign({ score: (team.score || 0) + points }).write();
+    awardPoints(teamId, points, `Risposta corretta al buzzer: "${q && q.text ? q.text.slice(0, 80) : ''}"`);
     round.phase = 'reveal';
     round.revealed = true;
     round.buzzerOpen = false;
@@ -1380,6 +1440,15 @@ io.on('connection', (socket) => {
 
   onAdmin('admin:answer:wrong', ({ teamId } = {}) => {
     markWrong(teamId, false);
+  });
+
+  // Annulla il buzz di una squadra senza contarlo giusto o sbagliato (nessun punto,
+  // nessuno streak): il buzzer si riapre subito per tutti.
+  onAdmin('admin:answer:void', ({ teamId } = {}) => {
+    round.buzzOrder = round.buzzOrder.filter(b => b.teamId !== teamId);
+    round.buzzerOpen = true;
+    clearAnswerTimer();
+    broadcastPublic();
   });
 
   onAdmin('admin:answer:reveal', () => {
@@ -1444,7 +1513,7 @@ io.on('connection', (socket) => {
   onAdmin('admin:wheel:applyPoints', ({ teamId, points } = {}) => {
     const team = findTeam(teamId);
     if (!team) return;
-    db.get('teams').find({ id: teamId }).assign({ score: (team.score || 0) + Number(points || 0) }).write();
+    awardPoints(teamId, Number(points || 0), 'Ruota punti');
     broadcastAll();
   });
 

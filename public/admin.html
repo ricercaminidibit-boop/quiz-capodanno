@@ -39,6 +39,7 @@
     <button class="tab-btn active" data-tab="control">🎮 Controllo</button>
     <button class="tab-btn" data-tab="questions">📋 Domande</button>
     <button class="tab-btn" data-tab="teams">👥 Squadre</button>
+    <button class="tab-btn" data-tab="pointslog">📜 Cronologia punti</button>
     <button class="tab-btn" data-tab="categories">🧩 Categorie</button>
     <button class="tab-btn" data-tab="midnight">🎊 Mezzanotte</button>
   </nav>
@@ -231,6 +232,15 @@
         <button id="roster-clear-btn" class="btn btn-red">🗑️ Disattiva (iscrizione libera)</button>
       </div>
       <p id="roster-progress" class="muted" style="margin-top:10px;"></p>
+    </div>
+  </div>
+
+  <!-- POINTS LOG TAB -->
+  <div class="tab-panel" id="tab-pointslog">
+    <div class="card">
+      <h3>📜 Cronologia punti</h3>
+      <p class="muted">Ogni variazione di punteggio di ogni squadra, in ordine dalla più recente, con il motivo e (quando disponibile) la domanda collegata.</p>
+      <div id="points-log-list" class="muted">Nessuna variazione di punteggio ancora registrata.</div>
     </div>
   </div>
 
